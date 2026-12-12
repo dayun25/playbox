@@ -15,7 +15,16 @@ const handler = createHandler(
       return result;
     }),
   ['test'],
+  1, // Assert measurements for every operation, without production sampling.
 );
+const perf = new Map();
+const originalInfo = console.info;
+console.info = (text) => {
+  const entry = JSON.parse(text);
+  assert.equal(entry.event, 'playbox_perf');
+  assert.doesNotMatch(text, /ticket|players|secret|target|word|name|NEW123|BEFORE|test|sqltext/i);
+  perf.set(entry.id, entry);
+};
 async function call(action, args = {}, fn = 'score_service') {
   const req = { action, device: 'test', ...args };
   if (action === 'sync' || action === 'read')
@@ -29,6 +38,19 @@ async function call(action, args = {}, fn = 'score_service') {
   );
   const result = await response.json();
   assert.notEqual(response.status, 503, JSON.stringify(result));
+  const id = response.headers.get('x-playbox-id');
+  const entry = perf.get(id);
+  assert.ok(entry);
+  assert.equal(entry.op, action);
+  assert.equal(entry.status, response.status);
+  assert.match(
+    response.headers.get('server-timing'),
+    /^edge;dur=.+begin;dur=.+sql;dur=.+finish;dur=.+app;dur=/,
+  );
+  if (response.ok && ['create', 'join', 'vote'].includes(action)) {
+    assert.ok(entry.sqlBatches <= (action === 'create' ? 4 : 3), JSON.stringify(entry));
+    assert.ok(entry.sqlCalls <= 7, JSON.stringify(entry));
+  }
   return result;
 }
 await db.exec('create role anon;create role authenticated;create publication supabase_realtime');
@@ -144,6 +166,16 @@ for (let i = 0; i < 2; i++) {
   const res = await call('push', { code, events, ticket: member.ticket });
   assert.ok(!res.error, JSON.stringify(res));
 }
+// If the last item conflicts, neither the earlier item nor the optimistic success counter may survive.
+const mixed = await call('push', {
+  code,
+  ticket: host.ticket,
+  events: [
+    { ...events[0], id: 'should_rollback' },
+    { ...events[0], amount: 55 },
+  ],
+});
+assert.match(mixed.error, /冲突/);
 const pulled = await call('sync', { code, ticket: host.ticket });
 assert.deepEqual(pulled.events, events);
 assert.equal(
@@ -161,6 +193,7 @@ assert.ok(
 );
 const uc = await call('create', { name: '房主' }, 'play_undercover');
 assert.ok(uc.ticket, JSON.stringify(uc));
+assert.match((await call('join', { code: uc.code, name: '房主' }, 'play_undercover')).error, /昵称/);
 await assert.rejects(db.exec("select public.play_undercover('{}')"), /permission denied/);
 const party = (action, info) => call(action, info, 'party');
 const roster = [uc];
@@ -257,6 +290,7 @@ await stage(migration);
 await stage('03_lockdown');
 assert.deepEqual(await baseline(), old);
 if (from01) console.log('01B verified with prior SQL, old credentials and in-progress game.');
+console.info = originalInfo;
 console.log(
   'Upgrade, rollback, 1010 historic events, permissions, quota, both games and maintenance passed.',
 );

@@ -10,12 +10,9 @@ export interface Limits {
   maintenance: boolean;
   due: boolean;
   max_rooms: number;
-  creates: number;
-  source_creates: number;
-  source_joins: number;
-  room_writes: number;
   max_players: number;
   max_events: number;
+  room: Row | null;
 }
 export class Rejected extends Error {}
 export function check(value: unknown, message = '请求格式有误'): asserts value {
@@ -33,18 +30,41 @@ export function uuid(value: unknown): value is string {
 export function bytes(text: string) {
   return new TextEncoder().encode(text).byteLength;
 }
-export async function snapshot(
+export function recordOutcome(q: Query, service: string, op: string, outcome: string) {
+  return q(
+    `insert into playbox_private.service_stats as s(day,service,operation,outcome)
+     values(current_date,$1,$2,$3) on conflict(day,service,operation,outcome) do update set calls=s.calls+1`,
+    service,
+    op,
+    outcome,
+  );
+}
+
+// Queue in order on ONE transaction connection. The snapshot has a fresh READ COMMITTED
+// statement snapshot after the writes. A failed write or projection rolls back the entire batch.
+export async function finish(
   q: Query,
-  action: 'sync' | 'read',
+  service: 'score' | 'party',
+  op: string,
   code: string,
   ticket: string,
-  metadataOnly = false,
+  writes: Promise<unknown>[] = [],
 ) {
-  const req = { action, code, ticket, ...(metadataOnly ? { skipEvents: true } : {}) };
-  const [{ body }] = await q<{ body: Row }>(
-    'select playbox_private.snapshot($1::text::jsonb) as body',
-    JSON.stringify(req),
-  );
+  const left = op === 'leave' || op === 'close';
+  const req = {
+    action: service === 'score' ? 'sync' : 'read',
+    code,
+    ticket,
+    ...(service === 'score' && op !== 'join' ? { skipEvents: true } : {}),
+  };
+  const view = left
+    ? Promise.resolve([{ body: { left: true } as Row }])
+    : q<{ body: Row }>('select playbox_private.snapshot($1::text::jsonb) as body', JSON.stringify(req));
+  const [[{ body }]] = await Promise.all([
+    view,
+    ...writes,
+    recordOutcome(q, service, op, 'ok'),
+  ] as const);
   check(body && !body.error, '房间状态已变化，请重试');
   return body;
 }

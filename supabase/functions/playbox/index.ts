@@ -7,7 +7,7 @@ if (!url) throw new Error('Missing database configuration');
 const sql = postgres(url, {
   prepare: false,
   max: 1,
-  idle_timeout: 10,
+  idle_timeout: 45,
   connect_timeout: 5,
   ssl: ['127.0.0.1', 'localhost'].includes(new URL(url).hostname) ? false : 'require',
 });
@@ -15,11 +15,12 @@ const transaction: Transaction = (work) =>
   sql.begin(async (tx) => {
     // SQL text comes exclusively from our modules. All external values are bound parameters.
     const query: Query = async <T>(statement: string, ...args: (string | number | boolean | null)[]) => {
-      const rows = await tx.unsafe(statement, args);
+      const rows = await tx.unsafe(statement, args).execute();
       return Array.from(rows) as T[];
     };
     return await work(query);
   });
 const published: Record<string, string> = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}');
 const keys = [...Object.values(published), Deno.env.get('SUPABASE_ANON_KEY') || ''];
-Deno.serve(createHandler(transaction, keys));
+const sample = Number(Deno.env.get('PLAYBOX_PERF_SAMPLE_RATE') ?? '0.1');
+Deno.serve(createHandler(transaction, keys, sample >= 0 && sample <= 1 ? sample : 0.1));

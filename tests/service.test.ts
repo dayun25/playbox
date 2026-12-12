@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMemoryStorage } from '@/shared/utils/storage';
-import { diagnostics, recordFault } from '@/shared/utils/diagnostics';
+import { diagnostics, recordFault, recentTimings } from '@/shared/utils/diagnostics';
 import { pollDelay, rpc } from '@/shared/utils/rpc';
 import { saveCloudSyncConfig } from '@/shared/utils/cloudConfig';
 import { createMemfireAdapter } from '@/packages/scoreboard/sync/memfire';
@@ -50,6 +50,39 @@ describe('联机接口与最小日志', () => {
     expect([0, 30000, 120000, 300000].map((i) => pollDelay(i))).toEqual([3000, 6000, 15000, 30000]);
     expect(pollDelay(0, 7)).toBe(60000);
   });
+  it('只保留写操作和 ping 的性能摘要，兼容旧云函数和不同大小写的响应头', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn((o) => {
+      vi.advanceTimersByTime(850);
+      o.success({
+        statusCode: 200,
+        header: {
+          'server-timing': 'edge;dur=301.7, begin;dur=56, sql;dur=190, finish;dur=51',
+          'X-Playbox-Id': '28a7dcb1-1e0',
+          'set-cookie': 'private',
+        },
+        data: { ok: true, word: 'private' },
+      });
+    });
+    vi.stubGlobal('uni', { request });
+    await rpc(cfg, 'party', { action: 'vote', ticket: 'private', target: 'private' });
+    await rpc(cfg, 'party', { action: 'read', ticket: 'private' });
+    await rpc(cfg, 'party', { action: 'private' });
+    const log = recentTimings();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      action: 'vote',
+      total: 850,
+      edge: 302,
+      begin: 56,
+      sql: 190,
+      id: '28a7dcb1-1e0',
+    });
+    expect(JSON.stringify(log)).not.toMatch(/private|ticket|cookie|target|word/);
+    vi.stubGlobal('uni', { request: (o: any) => o.success({ statusCode: 200, data: { ok: true } }) });
+    await rpc(cfg, 'score', { action: 'ping' });
+    expect(recentTimings()[0].edge).toBeUndefined();
+  });
   it('游标翻页、凭证复用、离线队列分批上传', async () => {
     const request = vi.fn((o) => {
       const req = o.data.req;
@@ -78,9 +111,21 @@ describe('联机接口与最小日志', () => {
     }));
     await adapter.pushEvents(code, events);
     expect(request.mock.calls.slice(2).map(([o]) => o.data.req.events.length)).toEqual([50, 50, 11]);
-    expect(request.mock.calls[1][0].url).toBe(cfg.url+'/rest/v1/rpc/playbox_read');
-    expect(request.mock.calls.filter(([o]) => o.url.endsWith('/functions/v1/playbox'))).toHaveLength(4);
+    expect(request.mock.calls[1][0].url).toBe(cfg.url + '/rest/v1/rpc/playbox_read');
+    expect(request.mock.calls.filter(([o]) => o.url.endsWith('/functions/v1/playbox?forceFunctionRegion=ap-southeast-2'))).toHaveLength(4);
     expect(request.mock.calls[0][0].data.service).toBe('score');
+  });
+  it('建房、加入、投票和测速都指定悉尼，两个游戏的轮询直连查询接口', async () => {
+    const request = vi.fn(o => o.success({ statusCode: 200, data: { ok: true } }));
+    vi.stubGlobal('uni', { request });
+    for (const action of ['create', 'join', 'vote']) await rpc(cfg, 'party', { action });
+    await rpc(cfg, 'score', { action: 'ping' });
+    await rpc(cfg, 'party', { action: 'read' });
+    await rpc(cfg, 'score', { action: 'sync' });
+    expect(request.mock.calls.map(([o]) => o.url)).toEqual([
+      ...Array(4).fill(cfg.url + '/functions/v1/playbox?forceFunctionRegion=ap-southeast-2'),
+      ...Array(2).fill(cfg.url + '/rest/v1/rpc/playbox_read'),
+    ]);
   });
   it('订阅恢复扫描后只同步增量，关闭页面停止请求', async () => {
     vi.useFakeTimers();

@@ -1,6 +1,9 @@
 import { type MemfireConfig } from './memfireConfig';
 import { getOrCreateClientId } from './id';
-import { recordFault } from './diagnostics';
+import { recordFault, recordTiming } from './diagnostics';
+
+// Keep transactional writes near the database. The query parameter also works with H5 CORS.
+const edgePath = '/functions/v1/playbox?forceFunctionRegion=ap-southeast-2';
 
 export function pollDelay(idle: number, failures = 0) {
   if (failures) return Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
@@ -26,13 +29,15 @@ export function rpc<T>(
     const header: Record<string, string> = { apikey: anonKey, 'Content-Type': 'application/json' };
     if (!anonKey.startsWith('sb_publishable_')) header.Authorization = 'Bearer ' + anonKey;
     const read = service === 'score' ? req.action === 'sync' : req.action === 'read';
+    const started = Date.now();
     uni.request({
-      url: url + (read ? '/rest/v1/rpc/playbox_read' : '/functions/v1/playbox'),
+      url: url + (read ? '/rest/v1/rpc/playbox_read' : edgePath),
       method: 'POST',
       timeout: 10000,
       header,
       data: read ? { req } : { service, req: { ...req, device: getOrCreateClientId() } },
       success(res) {
+        if (!read) recordTiming(service, req.action, started, res.statusCode, res.header || {});
         const d = res.data as {
           error?: string;
           limited?: boolean;
@@ -48,6 +53,7 @@ export function rpc<T>(
         fail('联机服务异常，请检查配置并稍后重试', 'server');
       },
       fail() {
+        if (!read) recordTiming(service, req.action, started, 0);
         fail('网络不稳定，请检查连接后重试', 'network');
       },
     });

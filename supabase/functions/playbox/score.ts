@@ -1,4 +1,15 @@
-import { bytes, check, id, object, snapshot, uuid, type Query, type Row, type Limits } from './db.ts';
+import {
+  bytes,
+  check,
+  id,
+  object,
+  finish,
+  recordOutcome,
+  uuid,
+  type Query,
+  type Row,
+  type Limits,
+} from './db.ts';
 
 type Player = Row & { id: string; name: string; active: boolean };
 type Access = { ticket: string; is_host: boolean; player_id: string | null };
@@ -94,8 +105,9 @@ async function push(q: Query, code: string, events: unknown, players: Player[], 
     check(n === undo.size, '未找到要撤销的流水');
   }
   // One round trip per batch. A retry may confirm identical rows, never overwrite another event.
-  const [result] = await q<{ accepted: number; total: number }>(
-    `
+  const [[result]] = await Promise.all([
+    q<{ accepted: number; total: number }>(
+      `
    with batch as (select value as payload,value->>'id' as id from jsonb_array_elements($2::text::jsonb)),
    added as (
      insert into public.score_events(room_code,id,payload,created_at)
@@ -105,21 +117,16 @@ async function push(q: Query, code: string, events: unknown, players: Player[], 
    select ((select count(*) from added)+(select count(*) from batch b join public.score_events e
        on e.id=b.id and e.room_code=$1 and e.payload=b.payload))::int as accepted,
      ((select count(*) from added)+(select count(*) from public.score_events where room_code=$1))::int as total`,
-    code,
-    JSON.stringify(events),
-  );
+      code,
+      JSON.stringify(events),
+    ),
+    recordOutcome(q, 'score', 'push', 'ok'),
+  ]);
   check(result.accepted === events.length, '流水编号冲突');
   check(result.total <= cfg.max_events, '房间流水已达上限');
   return { ok: true };
 }
-async function editSettings(
-  q: Query,
-  code: string,
-  meta: unknown,
-  existing: Player[],
-  cfg: Limits,
-  creating: boolean,
-) {
+function settings(meta: unknown, existing: Player[], cfg: Limits) {
   check(
     object(meta) &&
       typeof meta.title === 'string' &&
@@ -144,104 +151,119 @@ async function editSettings(
   }
   validatePlayers(players, cfg.max_players);
   const host = typeof meta.hostClientId === 'string' ? meta.hostClientId.slice(0, 128) : '';
-  await q(
-    `update public.rooms set players=$2::text::jsonb,title=$3,initial_score=$4,
-   quick_steps=$5::text::jsonb,host_client_id=case when $6 then $7 else host_client_id end,
-   updated_at=(extract(epoch from clock_timestamp())*1000)::bigint where room_code=$1`,
-    code,
-    JSON.stringify(players),
-    meta.title,
-    meta.initialScore,
-    JSON.stringify(meta.quickSteps),
-    creating,
-    host,
-  );
-}
 
+  return {
+    players: JSON.stringify(players),
+    title: meta.title,
+    initial: meta.initialScore,
+    steps: JSON.stringify(meta.quickSteps),
+    host,
+  };
+}
 export async function score(q: Query, req: Row, cfg: Limits): Promise<Row> {
-  const { action, code } = req;
+  const action = String(req.action),
+    code = req.code;
   check(typeof code === 'string' && /^[A-Z0-9]{4,12}$/.test(code), '房间码无效');
-  let seat: Access;
   if (action === 'create') {
     check(code.length === 6, '请使用六位房间码');
-    const [{ n }] = await q<{ n: number }>(
-      "select count(*)::int n from playbox_private.score_state where managed or touched>now()-interval '7 days'",
-    );
-    check(n < cfg.max_rooms, '有效房间已满');
-    check(
-      (
-        await q(
-          'insert into public.rooms(room_code) values($1) on conflict do nothing returning room_code',
-          code,
-        )
-      ).length,
-      '房间码已占用',
-    );
-    if (cfg.maintenance && cfg.locked)
-      await q('update playbox_private.score_state set managed=true where code=$1', code);
-    [seat] = await q<Access>(
-      'insert into playbox_private.room_access(code,is_host) values($1,true) returning *',
+    const m = settings(req.meta, [], cfg);
+    const [seat] = await q<{ ticket: string | null; at_capacity: boolean }>(
+      `
+     with capacity as (
+       select count(*) >= $7::int as at_capacity from playbox_private.score_state
+       where managed or touched>now()-interval '7 days'
+     ), created as (
+       insert into public.rooms(room_code,players,title,initial_score,quick_steps,host_client_id)
+       select $1,$2::text::jsonb,$3,$4,$5::text::jsonb,$6 where not (select at_capacity from capacity)
+       on conflict do nothing returning room_code
+     ), host as (
+       insert into playbox_private.room_access(code,is_host) select room_code,true from created returning ticket
+     ) select at_capacity,ticket from capacity left join host on true`,
       code,
+      m.players,
+      m.title,
+      m.initial,
+      m.steps,
+      m.host,
+      cfg.max_rooms,
     );
-    await editSettings(q, code, req.meta, [], cfg, true);
-  } else {
-    const [room] = await q<{ players: Player[] }>(
-      'select players from public.rooms where room_code=$1 for update',
-      code,
-    );
-    check(room, '房间不存在或已过期');
-    [seat] = await q<Access>(
-      'select * from playbox_private.room_access where code=$1 and ticket=$2',
-      code,
-      uuid(req.ticket) ? req.ticket : null,
-    );
-    if (!seat) {
-      check(action === 'join', '请重新加入房间');
-      const [{ n }] = await q<{ n: number }>(
-        'select count(*)::int n from playbox_private.room_access where code=$1',
-        code,
-      );
-      check(n < 64, '房间设备数已满');
-      [seat] = await q<Access>(
-        'insert into playbox_private.room_access(code) values($1) returning *',
-        code,
-      );
-    }
-    if (action === 'leave') {
-      check(!seat.is_host, '请保留房主凭证');
-      await q('delete from playbox_private.room_access where ticket=$1', seat.ticket);
-      return { left: true };
-    }
-    if (action === 'push') return push(q, code, req.events, room.players, cfg);
-    if (action === 'meta') {
-      check(seat.is_host, '仅房主可管理房间');
-      await editSettings(q, code, req.meta, room.players, cfg, false);
-    }
-    if (action === 'profile') {
-      const p = req.player;
-      check(object(p) && id(p.id), '玩家编号无效');
-      const old = room.players.find((x) => x.id === p.id);
-      if (!seat.player_id) {
-        check(!old, '已有席位请由房主修改');
-        await q(
-          'update playbox_private.room_access set player_id=$1 where ticket=$2',
-          p.id,
-          seat.ticket,
-        );
-        room.players.push({ ...p, active: true } as Player);
-      } else {
-        check(old && seat.player_id === p.id, '只能修改自己的席位');
-        check(typeof p.name === 'string');
-        old.name = p.name;
-        old.avatarUrl = p.avatarUrl;
-      }
-      validatePlayers(room.players, cfg.max_players);
-      await q(
-        'update public.rooms set players=$2::text::jsonb, updated_at=(extract(epoch from clock_timestamp())*1000)::bigint where room_code=$1',
-        code,
-        JSON.stringify(room.players),
-      );
-    }
+    check(!seat.at_capacity, '有效房间已满');
+    check(seat.ticket, '房间码已占用');
+    const writes =
+      cfg.maintenance && cfg.locked
+        ? [q('update playbox_private.score_state set managed=true where code=$1', code)]
+        : [];
+    return finish(q, 'score', action, code, seat.ticket, writes);
   }
-  return snapshot(q, 'sync', code, seat.ticket, action !== 'join');
+  check(cfg.room, '房间不存在或已过期');
+  const players = cfg.room.players as Player[];
+  const ticket = uuid(req.ticket) ? req.ticket : null;
+  if (action === 'join') {
+    const [seat] = await q<Access>(
+      `
+     with existing as (select ticket from playbox_private.room_access where code=$1 and ticket=$2),
+     added as (
+       insert into playbox_private.room_access(code) select $1
+       where not exists(select from existing) and (select count(*) from playbox_private.room_access where code=$1)<64
+       returning ticket
+     ) select ticket from existing union all select ticket from added`,
+      code,
+      ticket,
+    );
+    check(seat, '房间设备数已满');
+    return finish(q, 'score', action, code, seat.ticket);
+  }
+  const [seat] = await q<Access>(
+    'select ticket,is_host,player_id from playbox_private.room_access where code=$1 and ticket=$2',
+    code,
+    ticket,
+  );
+  check(seat, '请重新加入房间');
+  if (action === 'push') return push(q, code, req.events, players, cfg);
+  const writes: Promise<unknown>[] = [];
+  if (action === 'leave') {
+    check(!seat.is_host, '请保留房主凭证');
+    writes.push(q('delete from playbox_private.room_access where ticket=$1', seat.ticket));
+  } else if (action === 'meta') {
+    check(seat.is_host, '仅房主可管理房间');
+    const m = settings(req.meta, players, cfg);
+    writes.push(
+      q(
+        `update public.rooms set players=$2::text::jsonb,title=$3,initial_score=$4,
+    quick_steps=$5::text::jsonb,updated_at=(extract(epoch from clock_timestamp())*1000)::bigint
+    where room_code=$1`,
+        code,
+        m.players,
+        m.title,
+        m.initial,
+        m.steps,
+      ),
+    );
+  } else if (action === 'profile') {
+    const p = req.player;
+    check(object(p) && id(p.id), '玩家编号无效');
+    const old = players.find((x) => x.id === p.id);
+    if (!seat.player_id) {
+      check(!old, '已有席位请由房主修改');
+      players.push({ ...p, active: true } as Player);
+    } else {
+      check(old && seat.player_id === p.id, '只能修改自己的席位');
+      check(typeof p.name === 'string');
+      old.name = p.name;
+      old.avatarUrl = p.avatarUrl;
+    }
+    validatePlayers(players, cfg.max_players);
+    if (!seat.player_id)
+      writes.push(
+        q('update playbox_private.room_access set player_id=$1 where ticket=$2', p.id, seat.ticket),
+      );
+    writes.push(
+      q(
+        'update public.rooms set players=$2::text::jsonb,updated_at=(extract(epoch from clock_timestamp())*1000)::bigint where room_code=$1',
+        code,
+        JSON.stringify(players),
+      ),
+    );
+  } else check(false, '未知操作');
+  return finish(q, 'score', action, code, seat.ticket, writes);
 }

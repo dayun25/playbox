@@ -27,7 +27,7 @@
 
 - 全新项目使用 [完整安装 SQL](docs/memfire_setup.sql)，然后部署 playbox 云函数。
 - 前端只配置 HTTPS 项目地址和公开密钥。计分板与卧底通过 Supabase Edge Functions 写入、凭证校验 RPC 查询，不要求注册。房间码仅发给同桌玩家。
-- 首页长按 DAYUN PLAYBOX 查看本机诊断。管理员可用 [只读监控查询](docs/v2.1/05_monitor.sql) 查看用量与失败分布。
+- 首页长按 DAYUN PLAYBOX → 查看耗时，可检查最近操作，或点「测试延迟」实测悉尼云函数往返时间。参见[性能诊断说明](docs/v2.1/PERFORMANCE.md)。管理员可用 [只读监控查询](docs/v2.1/05_monitor.sql) 查看用量与失败分布。
 - Android 发布前按 [签名说明](docs/v2.1/README.md#android-签名) 配置正式证书。旧版与新包并存时不会自动迁移本地账本。
 
 ## 快速开发与在微信开发者工具中运行

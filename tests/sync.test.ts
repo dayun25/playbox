@@ -635,7 +635,7 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     await adapter.createRoom(sampleSession);
     await adapter.createRoom({ ...sampleSession, roomCode: 'MEM002' });
 
-    expect(calledUrls).toEqual(Array(2).fill('https://demo.supabase.co/functions/v1/playbox'));
+    expect(calledUrls).toEqual(Array(2).fill('https://demo.supabase.co/functions/v1/playbox?forceFunctionRegion=ap-southeast-2'));
   });
 
   it('离线待发队列（Outbox）在断网暂存、恢复在线后自动补发到云端', async () => {

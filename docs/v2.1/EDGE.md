@@ -1,5 +1,7 @@
 # playbox 云函数部署
 
+已上线的 playbox 只更新性能与日志时，请按 [性能更新说明](PERFORMANCE.md) 替换原函数，不用重新安装 SQL。
+
 适用 Supabase 托管项目。计分、卧底共用一个名为 `playbox` 的 Edge Function。**已运行旧版 01 的用户只需备份后执行 [01B](01B_edge_bridge.sql) 和 [新版 02](02_verify.sql)，无需重跑 01。** 其他旧库按 [升级指南](README.md) 完成 00、01、02。新项目先安装完整 SQL。不要在此阶段执行 03。
 
 ## 方式一 · 控制台

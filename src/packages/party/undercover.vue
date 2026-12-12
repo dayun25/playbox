@@ -17,10 +17,10 @@
       <view v-else class="ink-box panel">
         <view class="label">你的昵称</view>
         <input class="field" v-model="name" maxlength="10" placeholder="朋友怎么称呼你？" />
-        <view class="ink-btn action hero" @tap="enter(true)">创建房间</view>
+        <view class="ink-btn action hero" @tap="enter(true)">{{pending === 'create' ? '正在建房…' : '创建房间'}}</view>
         <view class="hint">已有房间？向房主索取 6 位房间码。</view>
         <input class="field" type="number" maxlength="6" v-model="code" placeholder="输入房间码" />
-        <view class="ink-btn action ink-btn-yellow" @tap="enter(false)">加入房间</view>
+        <view class="ink-btn action ink-btn-yellow" @tap="enter(false)">{{pending === 'join' ? '正在加入…' : '加入房间'}}</view>
       </view>
       <view class="hint">最高票者出局，平票重投。卧底出局则平民胜，卧底坚持到最后两人则卧底胜。</view>
     </block>
@@ -78,14 +78,14 @@
               v-if="p.alive && self.alive && !self.voted && p.id !== room.me"
               class="ink-btn small ink-btn-yellow"
               @tap="confirmAction('vote', p)"
-              >投票</view
+              >{{pending === 'vote' && voteTarget === p.id ? '提交中…' : '投票'}}</view
             >
           </block>
         </view>
       </view>
       <block v-if="room.phase === 'waiting'">
         <view v-if="self.host" class="ink-btn action ink-btn-yellow" @tap="send('start')">{{
-          room.players.length < 4 ? '还差 ' + (4 - room.players.length) + ' 人' : '开始发牌'
+          pending === 'start' ? '发牌中…' : room.players.length < 4 ? '还差 ' + (4 - room.players.length) + ' 人' : '开始发牌'
         }}</view>
         <view v-else class="hint">等待房主发牌，请保持页面打开。</view>
         <view class="link" @tap="confirmAction(self.host ? 'close' : 'leave')">{{
@@ -117,10 +117,13 @@ const { visible, toggle, hide } = usePrivateCard();
 const name = ref('');
 const code = ref('');
 const error = ref('');
-let busy = false;
+const pending = ref<Action>();
+const voteTarget = ref<string>();
 let generation = 0;
 function pauseRoom() {
+  if (pending.value && pending.value !== 'read') return;
   generation++;
+  pending.value = undefined;
   hide();
   room.value = undefined;
   error.value = '';
@@ -164,7 +167,7 @@ function forget() {
     title: '忘记座位？',
     content: '此手机将无法恢复原来的身份。',
     success: (r) => {
-      if (r.confirm && !busy) clearSeat();
+      if (r.confirm && !pending.value) clearSeat();
     },
   });
 }
@@ -177,6 +180,7 @@ function copyCode() {
   if (room.value) uni.setClipboardData({ data: room.value.code });
 }
 function confirmAction(action: 'vote' | 'kick' | 'reset' | 'close' | 'leave', p?: Seat) {
+  if (pending.value && pending.value !== 'read') return;
   const turn = room.value?.turn;
   const title = {
     vote: '投给 ' + p?.name + '？',
@@ -194,12 +198,12 @@ function confirmAction(action: 'vote' | 'kick' | 'reset' | 'close' | 'leave', p?
   });
 }
 async function send(action: Action, target?: string) {
-  if (busy) {
-    if (action !== 'read') uni.showToast({ title: '同步中，请稍后重试', icon: 'none' });
-    return;
-  }
-  busy = true;
-  const current = generation;
+  // A write supersedes an in-flight poll. Its late response must not undo the new state.
+  if (pending.value && (action === 'read' || pending.value !== 'read')) return;
+  clearTimeout(polling);
+  pending.value = action;
+  voteTarget.value = target;
+  const current = ++generation;
   try {
     const result = await requestRoom(
       action,
@@ -229,8 +233,11 @@ async function send(action: Action, target?: string) {
     if (action !== 'read') uni.showToast({ title: error.value, icon: 'none' });
     if (['房间不存在或已过期', '座位已失效'].includes(error.value)) clearSeat();
   } finally {
-    busy = false;
-    schedule();
+    if (current === generation) {
+      pending.value = undefined;
+      voteTarget.value = undefined;
+      schedule();
+    }
   }
 }
 </script>

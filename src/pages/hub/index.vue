@@ -3,7 +3,7 @@
     <!-- 顶部品牌栏与紧凑工具按钮（单屏直达核心工具） -->
     <view class="hub-header">
       <view class="brand-wrap">
-        <view class="brand-badge" @longpress="showDiagnostics">DAYUN PLAYBOX</view>
+        <view class="brand-badge" @longpress="openDiagnostics">DAYUN PLAYBOX</view>
         <text class="brand-name">大云的百宝箱</text>
         <text class="brand-desc">朋友线下聚会神器 · 开局即玩</text>
       </view>
@@ -341,6 +341,14 @@ const cloudForm = reactive<{
   memfireAnonKey: ''
 });
 
+function openDiagnostics() {
+  const cfg = getCloudSyncConfig();
+  const probe = cfg.memfireUrl && cfg.memfireAnonKey
+    ? () => testMemfireConnection(cfg.memfireUrl, cfg.memfireAnonKey)
+    : undefined;
+  showDiagnostics(probe);
+}
+
 function refreshState() {
   const sessions = readStorage<ScoreSession[]>('playbox_score_sessions_v1', []);
   if (Array.isArray(sessions) && sessions.length > 0) {
@@ -582,6 +590,9 @@ onShareAppMessage(() => ({
 }
 
 .brand-badge {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   align-self: flex-start;
   background-color: #1A1A2E;
   color: #FFD233;
