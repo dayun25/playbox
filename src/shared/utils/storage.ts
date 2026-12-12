@@ -21,15 +21,16 @@ export function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
-export function writeStorage<T>(key: string, value: T): void {
+export function writeStorage<T>(key: string, value: T): boolean {
   try {
     if (hasUniStorage()) {
       uni.setStorageSync(key, value);
     } else {
       memoryFallback.set(key, value);
     }
+    return true;
   } catch {
-    // 忽略存储超限等极端错误，避免打断游戏流程
+    return false;
   }
 }
 

@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearMemoryStorage } from '@/shared/utils/storage';
+import { diagnostics, recordFault } from '@/shared/utils/diagnostics';
+import { pollDelay, rpc } from '@/shared/utils/rpc';
+import { saveCloudSyncConfig } from '@/shared/utils/cloudConfig';
+import { createMemfireAdapter } from '@/packages/scoreboard/sync/memfire';
+import type { ScoreEvent } from '@/packages/scoreboard/types';
+
+const cfg = { url: 'https://example.invalid', anonKey: 'sb_publishable_demo' };
+const code = 'SCORE1';
+const page = {
+  ticket: 'not-a-real-token',
+  signal: 'signal',
+  accessId: 'id',
+  host: false,
+  meta: { roomCode: code },
+  events: [],
+  cursor: 0,
+  version: 1,
+};
+describe('联机接口与最小日志', () => {
+  beforeEach(() => {
+    clearMemoryStorage();
+    saveCloudSyncConfig({ provider: 'memfire', memfireUrl: cfg.url, memfireAnonKey: cfg.anonKey });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    clearMemoryStorage();
+  });
+  it('拒绝明文地址，限流错误不记录请求和响应', async () => {
+    const request = vi.fn((o) => o.success({ statusCode: 429, data: { message: 'private response' } }));
+    vi.stubGlobal('uni', { request });
+    await expect(rpc({ ...cfg, url: 'http://example.invalid' }, 'party', {})).rejects.toThrow('HTTPS');
+    expect(request).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++)
+      await expect(rpc(cfg, 'score', { name: 'private', ticket: page.ticket, code })).rejects.toThrow(
+        '频繁',
+      );
+    expect(request.mock.calls[0][0].header.Authorization).toBeUndefined();
+    expect(diagnostics()[0]).toMatchObject({ count: 2, fault: 'limited' });
+    expect(JSON.stringify(diagnostics())).not.toMatch(/private|SCORE1|token|example|publishable/);
+  });
+  it('限制本地日志条数和可见期限，空闲与断网时降低同步频率', () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) recordFault(i % 2 ? 'local' : 'score', 'network');
+    expect(diagnostics()).toHaveLength(30);
+    vi.advanceTimersByTime(8 * 86400000);
+    expect(diagnostics()).toEqual([]);
+    expect([0, 30000, 120000, 300000].map((i) => pollDelay(i))).toEqual([3000, 6000, 15000, 30000]);
+    expect(pollDelay(0, 7)).toBe(60000);
+  });
+  it('游标翻页、凭证复用、离线队列分批上传', async () => {
+    const request = vi.fn((o) => {
+      const req = o.data.req;
+      o.success({
+        statusCode: 200,
+        data:
+          req.action === 'join'
+            ? { ...page, more: true, cursor: 7, events: [{ id: 'a' }] }
+            : { ...page, more: false, cursor: 8, events: [{ id: 'b' }] },
+      });
+    });
+    vi.stubGlobal('uni', { request });
+    const adapter = createMemfireAdapter();
+    const res = await adapter.fetchRoom(code);
+    expect(res?.events.map((x) => x.id)).toEqual(['a', 'b']);
+    expect(request.mock.calls[1][0].data.req).toMatchObject({
+      action: 'sync',
+      after: 7,
+      ticket: page.ticket,
+    });
+    const events: ScoreEvent[] = Array.from({ length: 111 }, (_, n) => ({
+      type: 'reset',
+      actor: '我',
+      id: 'e' + n,
+      createdAt: n,
+    }));
+    await adapter.pushEvents(code, events);
+    expect(request.mock.calls.slice(2).map(([o]) => o.data.req.events.length)).toEqual([50, 50, 11]);
+    expect(request.mock.calls[1][0].url).toBe(cfg.url+'/rest/v1/rpc/playbox_read');
+    expect(request.mock.calls.filter(([o]) => o.url.endsWith('/functions/v1/playbox'))).toHaveLength(4);
+    expect(request.mock.calls[0][0].data.service).toBe('score');
+  });
+  it('订阅恢复扫描后只同步增量，关闭页面停止请求', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn((o) =>
+      o.success({
+        statusCode: 200,
+        data: o.data.req.action === 'join' ? { ...page, cursor: 10 } : { unchanged: true },
+      }),
+    );
+    vi.stubGlobal('uni', { request });
+    const stop = createMemfireAdapter().subscribe(code, {
+      onStatusChange: vi.fn(),
+      onMetaUpdate: vi.fn(),
+      onEvents: vi.fn(),
+    });
+    await vi.advanceTimersByTimeAsync(3200);
+    expect(request.mock.calls[1][0].data.req).toMatchObject({ action: 'sync', after: 10, version: 1 });
+    stop();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('实时通道只传无业务内容的版本信号，断线回退轮询', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn((o) =>
+      o.success({
+        statusCode: 200,
+        data: o.data.req.action === 'join' ? page : { unchanged: true },
+      }),
+    );
+    const socket = {
+      onOpen: vi.fn(),
+      onClose: vi.fn(),
+      onError: vi.fn(),
+      onMessage: vi.fn(),
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    vi.stubGlobal('uni', { request, connectSocket: () => socket });
+    const status = vi.fn();
+    const stop = createMemfireAdapter().subscribe(code, {
+      onStatusChange: status,
+      onMetaUpdate: vi.fn(),
+      onEvents: vi.fn(),
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    socket.onOpen.mock.calls[0][0]();
+    const payload = socket.send.mock.calls[0][0].data;
+    expect(payload).toContain('playbox_signals');
+    expect(payload).not.toMatch(/SCORE1|not-a-real-token|score_events/);
+    const receive = socket.onMessage.mock.calls[0][0];
+    receive({ data: JSON.stringify({ event: 'system', payload: { status: 'ok' } }) });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(status).toHaveBeenCalledWith('live');
+    receive({
+      data: JSON.stringify({
+        event: 'postgres_changes',
+        payload: { data: { record: { signal: 'signal' } } },
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(request).toHaveBeenCalledTimes(3);
+    socket.onClose.mock.calls[0][0]();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(status).toHaveBeenLastCalledWith('polling');
+    stop();
+  });
+});

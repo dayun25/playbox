@@ -55,7 +55,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onLoad, onShow, onUnload } from '@dcloudio/uni-app';
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { useAppStore } from '@/shared/stores/app';
 import { triggerVibrate } from '@/shared/utils/audio';
 import {
@@ -89,7 +89,10 @@ onLoad(() => {
   store.connectLiveSync();
 });
 
+onHide(() => store.disconnectLiveSync());
+
 onShow(() => {
+  store.connectLiveSync();
   lockScreenOrientation('landscape');
 });
 

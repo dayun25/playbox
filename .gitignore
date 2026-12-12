@@ -4,6 +4,9 @@ _site/
 release-artifacts/
 .env.local
 .env.*.local
+supabase/.temp/
+supabase/.branches/
+supabase/functions/.env*
 .DS_Store
 Thumbs.db
 project.private.config.json

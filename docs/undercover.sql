@@ -1,5 +1,10 @@
 -- Run as project owner. Keep all tables outside the API schema.
 begin;
+do $$ begin
+  if to_regclass('playbox_private.service_config') is not null then
+    raise exception '已安装统一服务，请使用 docs/v2.1 增量脚本';
+  end if;
+end $$;
 create schema if not exists playbox_private;
 revoke all on schema playbox_private from public, anon, authenticated;
 

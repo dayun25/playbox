@@ -268,6 +268,7 @@
         <view class="sheet-head">
           <view class="sheet-title-row">
             <button
+              :disabled="!store.canManage && activePlayerId !== myPlayerId"
               class="sheet-avatar-btn"
               open-type="chooseAvatar"
               @chooseavatar="onChooseActivePlayerAvatar"
@@ -320,7 +321,7 @@
           </view>
         </block>
 
-        <view class="rename-row">
+        <view v-if="store.canManage || activePlayerId === myPlayerId" class="rename-row">
           <input
             v-model="renameInput"
             class="rename-input"
@@ -650,8 +651,13 @@
           <view class="close-x" @tap="showManage = false">✕</view>
         </view>
 
-        <view class="tf-section">
-          <text class="tf-label">中途新增玩家（不限人数，支持获取微信昵称）</text>
+        <view v-if="!store.canManage && store.management" class="tf-section">
+          <text class="room-tip">可共同记分，房间设置由房主管理。需要恢复旧房间管理权时，可将席位编号交给管理员。</text>
+          <view class="ink-btn rename-btn" @tap="copyAccessId">复制席位编号</view>
+          <view class="link" @tap="leaveCloud">退出云房间并保留本地记录</view>
+        </view>
+        <view v-if="store.canManage" class="tf-section">
+          <text class="tf-label">中途新增玩家（支持获取微信昵称）</text>
           <view class="rename-row">
             <input
               v-model="newPlayerName"
@@ -668,7 +674,7 @@
           </view>
         </view>
 
-        <view class="tf-section">
+        <view v-if="store.canManage" class="tf-section">
           <text class="tf-label">快捷步长预设</text>
           <view class="tf-quick-row">
             <view
@@ -698,7 +704,7 @@
                 <text class="mp-name">{{ s.player.name }}</text>
               </view>
               <view
-                v-if="standings.length > 1"
+                v-if="store.canManage && standings.length > 1"
                 class="mp-del"
                 @tap="onRemovePlayer(s.player.id)"
               >
@@ -938,11 +944,11 @@ onLoad(async (options) => {
     if (!myPlayerId.value) {
       if (appStore.hasWechatProfile) {
         // 本浏览器之前已经设过昵称/头像，直接静默自动加入本局
-        store.joinOrUpdateSelfProfile({
+        const result = store.joinOrUpdateSelfProfile({
           nickname: appStore.nickname,
           avatarUrl: appStore.avatarUrl
         });
-        uni.showToast({ title: `已以「${appStore.nickname}」身份加入`, icon: 'none' });
+        if (result.ok) uni.showToast({ title: `已以「${appStore.nickname}」身份加入`, icon: 'none' });
       } else {
         openWechatClaimModal();
       }
@@ -960,6 +966,7 @@ onLoad(async (options) => {
 
   if (options?.id) {
     store.selectSession(decodeURIComponent(String(options.id)));
+    if (options.claim === '1' && !myPlayerId.value) openWechatClaimModal();
   }
 
   if (!store.activeSession) {
@@ -1051,6 +1058,26 @@ async function onChooseActivePlayerAvatar(e: { detail?: { avatarUrl?: string } }
   uni.showToast({ title: '已更新微信头像', icon: 'success' });
 }
 
+function copyAccessId() {
+  if (store.management) uni.setClipboardData({ data: store.management.accessId });
+}
+
+function leaveCloud() {
+  uni.showModal({
+    title: '退出云房间？',
+    content: '本机保留当前账本。退出后新增记分只保存在本机。',
+    success: async (r) => {
+      if (!r.confirm) return;
+      try {
+        await store.leaveCloudRoom();
+        showManage.value = false;
+      } catch (e) {
+        uni.showToast({ title: (e as Error).message, icon: 'none' });
+      }
+    }
+  });
+}
+
 function onConfirmRename() {
   if (!activePlayerId.value) return;
   if (!renameInput.value.trim()) {
@@ -1101,6 +1128,7 @@ function onSubmitWechatClaim() {
     nickname: cleanName,
     avatarUrl: claimAvatar.value
   });
+  if (!res.ok) return;
   showWechatClaim.value = false;
   triggerVibrate('correct', appStore.vibrateEnabled);
   uni.showToast({
@@ -1326,7 +1354,7 @@ function openManageModal() {
 }
 
 function onAddPlayer() {
-  store.addPlayer(newPlayerName.value || `玩家${standings.value.length + 1}`);
+  if (!store.addPlayer(newPlayerName.value || `玩家${standings.value.length + 1}`)) return;
   newPlayerName.value = '';
   uni.showToast({ title: '已添加玩家', icon: 'success' });
 }

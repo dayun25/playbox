@@ -1,0 +1,5 @@
+project_id = "dayun-playbox"
+
+# The app accepts guests. The handler checks this project's public key and per-room tickets.
+[functions.playbox]
+verify_jwt = false

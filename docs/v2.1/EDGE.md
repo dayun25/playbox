@@ -1,0 +1,35 @@
+# playbox 云函数部署
+
+适用 Supabase 托管项目。计分、卧底共用一个名为 `playbox` 的 Edge Function。**已运行旧版 01 的用户只需备份后执行 [01B](01B_edge_bridge.sql) 和 [新版 02](02_verify.sql)，无需重跑 01。** 其他旧库按 [升级指南](README.md) 完成 00、01、02。新项目先安装完整 SQL。不要在此阶段执行 03。
+
+## 方式一 · 控制台
+
+1. 在 Supabase 项目中进入 [Edge Functions 编辑器](https://supabase.com/docs/guides/functions/quickstart-dashboard)，选择 Deploy a new function → Via Editor，名称填 `playbox`。
+2. 将交付包里的 `index.ts` 全文粘到编辑器的同名文件并部署。它是单文件构建产物，可从仓库根目录使用 `node scripts/build-playbox.mjs` 重新生成，位于 `dist/playbox-edge/index.ts`。不要只复制仓库多文件源码的入口。
+3. 仅对 playbox 关闭网关的旧 JWT 验证（Verify JWT），以支持免登录玩家和新的 publishable key。函数会核对项目公开密钥、房间凭证和操作权限。公开密钥本身不是用户身份，也不能阻止第三方消耗调用额度。其他函数保持原来的设置。
+
+## 方式二 · 命令行
+
+在包含 supabase/config.toml 和 supabase/functions/playbox 的仓库根目录执行。项目标识是控制台显示的 Project Ref，命令中的占位符需要替换。
+
+```sh
+npx supabase login
+npx supabase functions deploy playbox --project-ref YOUR_PROJECT_REF --use-api
+```
+
+配置文件只为 playbox 设置 verify_jwt=false。托管函数使用平台提供的 SUPABASE_DB_URL、SUPABASE_ANON_KEY 和 SUPABASE_PUBLISHABLE_KEYS。无需把数据库密码或管理员密钥写进前端。如需使用专门的连接池地址，可在 Edge Function Secrets 设置 PLAYBOX_DB_URL，使用有权限访问项目游戏表的连接。此实现关闭预编译缓存，每个函数实例最多开一个数据库连接。凭证仅保存在服务端。详见 [官方环境变量](https://supabase.com/docs/guides/functions/secrets)。
+
+## 验收与切换
+
+- 在控制台调用测试中使用 POST，添加 apikey 请求头，值为该项目的 publishable key 或旧版 anon key。Content-Type 使用 application/json。请求体为 `{"service":"score","req":{"action":"ping"}}`。收到 `{"ok":true}` 说明函数已连通数据库。401 时检查 key 与网关开关，503 时检查函数日志、项目连接和 01。
+- 部署新版前端后，用两台手机测试计分和刷新，四台测试卧底发牌与投票。微信小程序 request 合法域名需包含项目 HTTPS 域名，socket 需包含对应 WSS 域名。
+- 通过后再按 README 执行 03、04。旧 APK 在此之后无法联机，升级前先补传旧账本。回滚时先停止新版写入，切回旧客户端和对应 SQL，停用新版函数。不要把数据库回滚脚本当作云函数的日常发布方式。
+
+## 观察免费用量
+
+[官方免费方案](https://supabase.com/pricing)包含每月 50 万次 Edge Functions 调用、5 GB 出站流量、每项目 500 MB 数据库。组织内其他项目也会消耗共享额度。[失败调用也计数，OPTIONS 预检不计数](https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations)。
+
+- 每次建房、加入、提交投票、计分写入或修改设置发起一次函数请求。计分离线补传每批最多 50 条。高频读走带凭证的 playbox_read，不消耗函数调用次数，仍消耗数据库资源与出站流量。状态未变时只返回 unchanged。海龟汤和比划词卡离线玩法不调用函数。
+- 8 人完整一局卧底，建房和加入共 8 次，开始 1 次，两轮投票 8+7 次，重置 1 次，共 25 次。8 人同房再玩一局可省 8 次。平票重投、刷新失败重试、额外操作及其他应用调用需要另计。
+- 05_monitor.sql 的 edge_actions_30d 和 direct_reads_30d 仅表示过去 30 天写入统计表的操作。网关拒绝、函数异常、ping、无效请求可能不在统计内。实际配额以 Supabase 的 Usage 为准，建议同时核对 Edge Function Invocations、Egress 和 Database Size。
+- 只兼容 PostgREST 的第三方平台无法仅靠 SQL 运行此版本。使用 MemFire 等平台之前须确认支持同路径的 Deno 函数、npm:postgres、服务端环境变量及数据库连接，免费配额按该平台实际套餐计算。

@@ -17,17 +17,14 @@
 - **海龟汤**支持离线主持。10 道题随机排列，本地保存进度。主持人可私看汤底、给提示或向全桌公布答案。
 - **谁是卧底**支持 4～12 部手机。房主建房，其他人凭六位房间码加入。每局 1 名卧底，局中每台手机只收到自己的词。全员投票后自动结算，最高票平局时重投。卧底出局则平民胜，存活到最后两人则卧底胜。
 
-### 启用谁是卧底
+### 2.1 联机服务与旧库升级
 
-1. 在同一 Supabase 或兼容的 MemFire 项目中，用项目所有者账号在 SQL 编辑器执行 [docs/undercover.sql](docs/undercover.sql)。它独立于计分板，无需先安装计分板表。请保持 `playbox_private` 为非公开 schema。
-2. 构建前设置 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`，也可沿用已有的 MemFire 地址和匿名密钥。所有设备须连接同一项目。微信小程序需将项目 HTTPS 域名加入 request 合法域名。此游戏不使用计分板的微信云或支付宝云接口。
-3. 页面打开时每 3 秒同步一次。座位凭证保存在当前设备，刷新或重新进入可恢复。若有人掉线且无法恢复，房主可中止本局，在等待室移出该玩家后重新发牌。房间自创建起有效 6 小时，过期数据在下次建房时清理。
+**已有项目请先看 [增量升级说明](docs/v2.1/README.md)。** 已执行旧 01 的项目只补 [01B](docs/v2.1/01B_edge_bridge.sql)，跳过新版 01。备份、升级、02 核验、[部署云函数](docs/v2.1/EDGE.md)、部署和验证新版客户端后才执行 03、04。旧版直接读写计分表，提前关闭权限会中断旧版云计分。
 
-已执行旧版脚本的项目可用原账号重新执行完整脚本。脚本保留已有房间，对卧底的三张私有表启用 RLS，撤销客户端直接读写权限。客户端仅通过 `public.play_undercover` 操作游戏，不要把管理员密钥放入前端。
-
-默认整个项目每个自然分钟最多成功创建 60 间卧底房，同时最多 1,000 间有效房。可调整 SQL 中的 `max_creates_per_minute`、`max_rooms` 后重新执行。达到上限只暂停建房，已有房间仍可加入和对局。该限制不覆盖全部 API 请求，公开推广时请另行配置网关限流并监控用量。
-
-可在临时目录安装 `@electric-sql/pglite`，将 [scripts/check-undercover.mjs](scripts/check-undercover.mjs) 复制到该目录，从仓库根目录用 Node 运行副本，在本地验证权限、建房上限、发牌和计票。
+- 全新项目使用 [完整安装 SQL](docs/memfire_setup.sql)，然后部署 playbox 云函数。
+- 前端只配置 HTTPS 项目地址和公开密钥。计分板与卧底通过 Supabase Edge Functions 写入、凭证校验 RPC 查询，不要求注册。房间码仅发给同桌玩家。
+- 首页长按 DAYUN PLAYBOX 查看本机诊断。管理员可用 [只读监控查询](docs/v2.1/05_monitor.sql) 查看用量与失败分布。
+- Android 发布前按 [签名说明](docs/v2.1/README.md#android-签名) 配置正式证书。旧版与新包并存时不会自动迁移本地账本。
 
 ## 快速开发与在微信开发者工具中运行
 
@@ -83,12 +80,12 @@ pnpm test
 
 ---
 
-## 开启 MemFire Cloud 免费版多人实时计分（可选）
+## 开启 Supabase 联机服务
 
-> 不配置也能 100% 离线使用纯本地计分与微信账单转发；配置后即可一键开启多人实时同步房间（0 服务器费用，免自己备案域名）。
+> 本地记分不依赖后端。第三方项目须另外确认支持兼容的 Deno 运行时和数据库连接。
 
-1. 注册并登录 [MemFire Cloud](https://cloud.memfiredb.com/)，创建一个免费应用。
-2. 打开 MemFire 控制台左侧 **SQL 编辑器**，粘贴并执行 [docs/memfire_setup.sql](docs/memfire_setup.sql) 一键建表并开启 Realtime。
+1. 在 Supabase 创建项目。
+2. **仅空项目**执行 [初始化脚本](docs/memfire_setup.sql)，并按 [云函数部署指南](docs/v2.1/EDGE.md) 部署 playbox。
 3. 获取项目的 **URL**（如 `https://xxxxx.memfiredb.com`）和 **anon public key**，任选一种方式填入：
    - **构建注入**：复制 `.env.example` 为 `.env.local` 并填写 `VITE_MEMFIRE_URL` 与 `VITE_MEMFIRE_ANON_KEY`，重新编译；
    - **真机免重编测试**：直接点击工具箱首页右上角「☁️ 云同步配置」粘贴保存即可。

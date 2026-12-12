@@ -1,6 +1,7 @@
 import type { ScoreEvent, ScorePlayer, ScoreSession, SyncConnectionState } from '../types';
 
 export interface CloudRoomMeta {
+  management?: { host: boolean; accessId: string; memberId?: string };
   roomCode: string;
   title: string;
   initialScore: number;
@@ -16,6 +17,7 @@ export interface RoomSyncPullResult {
 }
 
 export interface RoomSubscribeHandlers {
+  onError?: (message: string) => void;
   onEvents: (events: ScoreEvent[]) => void;
   onMetaUpdate: (meta: CloudRoomMeta) => void;
   onStatusChange: (state: SyncConnectionState) => void;
@@ -27,6 +29,7 @@ export interface RoomSubscribeHandlers {
 export interface RoomSyncAdapter {
   readonly name: string;
   isConfigured: () => boolean;
+  leaveRoom?: (code: string) => Promise<void>;
   createRoom: (session: ScoreSession) => Promise<CloudRoomMeta>;
   fetchRoom: (
     roomCode: string,

@@ -154,7 +154,7 @@
           v-model="joinCode"
           class="code-input"
           placeholder="输入 6 位房间号"
-          :maxlength="8"
+          :maxlength="12"
         />
         <view class="ink-btn ink-btn-dark join-btn" hover-class="ink-btn-hover" @tap="onJoinRoom">
           {{ joining ? '加入中…' : '进房' }}
@@ -422,7 +422,18 @@ function buildInput() {
   };
 }
 
+let creating = false;
 async function runCreateAction(mode: 'local' | 'lan' | 'cloud') {
+  if (creating) return;
+  creating = true;
+  try {
+    await createGame(mode);
+  } finally {
+    creating = false;
+  }
+}
+
+async function createGame(mode: 'local' | 'lan' | 'cloud') {
   if (mode === 'local') {
     const session = store.startNewSession(buildInput());
     triggerVibrate('tap', appStore.vibrateEnabled);
@@ -536,7 +547,7 @@ async function onJoinRoom() {
   }
   joinCode.value = '';
   uni.navigateTo({
-    url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(res.sessionId)}`
+      url: `/packages/scoreboard/pages/board/index?claim=1&id=${encodeURIComponent(res.sessionId)}`
   });
 }
 

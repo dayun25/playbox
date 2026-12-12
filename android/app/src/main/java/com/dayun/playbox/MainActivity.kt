@@ -58,8 +58,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 databaseEnabled = true
                 mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = false
-                allowContentAccess = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                allowContentAccess = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 useWideViewPort = true
                 loadWithOverviewMode = true
             }
@@ -68,7 +68,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    val local = assetLoader.shouldInterceptRequest(request.url)
+                    if (local != null) return local
+                    if (request.isForMainFrame || request.url.scheme != "https") {
+                        return WebResourceResponse("text/plain", "UTF-8", null)
+                    }
+                    return null
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -76,14 +81,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     request: WebResourceRequest
                 ): Boolean {
                     val uri: Uri = request.url
-                    if (uri.host == "appassets.androidplatform.net") {
+                    if (uri.scheme == "https" && uri.authority == "appassets.androidplatform.net"
+                        && uri.path == "/assets/www/index.html") {
                         return false
                     }
+                    if (!request.isForMainFrame || uri.scheme != "https" || !request.hasGesture()) return true
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                         true
                     } catch (_: Exception) {
-                        false
+                        true
                     }
                 }
             }

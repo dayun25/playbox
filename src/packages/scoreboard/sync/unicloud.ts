@@ -11,6 +11,7 @@
 
 import { generateRoomCode, normalizeRoomCode } from '@/shared/utils/id';
 import { getCloudSyncConfig } from '@/shared/utils/cloudConfig';
+import { recordFault } from '@/shared/utils/diagnostics';
 import type { ScoreEvent, ScoreSession } from '../types';
 import type {
   CloudRoomMeta,
@@ -34,6 +35,7 @@ function postUniCloud(
   payload: Record<string, unknown>
 ): Promise<UniCloudResponse> {
   return new Promise((resolve, reject) => {
+    if (!/^https:\/\//i.test(endpoint)) return reject(new Error('云函数地址必须使用 HTTPS'));
     const header: Record<string, string> = {
       'Content-Type': 'application/json'
     };
@@ -61,11 +63,13 @@ function postUniCloud(
         if (res.statusCode >= 200 && res.statusCode < 300 && data.ok !== false) {
           resolve(data);
         } else {
+          recordFault('unicloud', res.statusCode === 429 ? 'limited' : 'server');
           reject(new Error(data.message || `云端请求失败（HTTP ${res.statusCode}）`));
         }
       },
-      fail(err) {
-        reject(new Error(err?.errMsg || '网络请求失败，请检查合法域名或网络'));
+      fail() {
+        recordFault('unicloud', 'network');
+        reject(new Error('网络请求失败，请检查合法域名或网络'));
       }
     });
   });

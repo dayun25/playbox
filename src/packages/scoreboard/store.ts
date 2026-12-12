@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { recordFault } from '@/shared/utils/diagnostics';
 import { readStorage, writeStorage } from '@/shared/utils/storage';
 import { generateId, getOrCreateClientId, normalizeRoomCode } from '@/shared/utils/id';
 import { getActiveCloudProviderLabel } from '@/shared/utils/cloudConfig';
@@ -25,20 +26,12 @@ import type {
 const SESSIONS_KEY = 'playbox_score_sessions_v1';
 const ACTIVE_SESSION_KEY = 'playbox_score_active_id_v1';
 const ROOM_PLAYER_MAP_KEY = 'playbox_room_player_map_v1';
-export const MAX_SAVED_SESSIONS = 30;
-export const LOCAL_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 本地对局保留 30 天
 const MAX_ROOM_PLAYER_BINDINGS = 50;
 
-export function pruneLocalSessions(
-  sessions: ScoreSession[],
-  now = Date.now()
-): ScoreSession[] {
-  const cutoff = now - LOCAL_SESSION_TTL_MS;
+export function sortedSessions(sessions: ScoreSession[]): ScoreSession[] {
   return sessions
-    .filter((s) => Boolean(s && s.id) && (Number(s.updatedAt) || 0) >= cutoff)
-    .slice()
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, MAX_SAVED_SESSIONS);
+    .filter((s) => s?.id && Array.isArray(s.players) && Array.isArray(s.events))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 function readRoomPlayerMap(): Record<string, string> {
@@ -155,17 +148,15 @@ function sessionToMeta(session: ScoreSession): CloudRoomMeta {
 export const useScoreboardStore = defineStore('scoreboard', {
   state: () => {
     const rawSaved = readStorage<ScoreSession[]>(SESSIONS_KEY, []);
-    const saved = Array.isArray(rawSaved) ? pruneLocalSessions(rawSaved) : ([] as ScoreSession[]);
+    const saved = Array.isArray(rawSaved) ? sortedSessions(rawSaved) : ([] as ScoreSession[]);
     const rawActiveId = readStorage<string | null>(ACTIVE_SESSION_KEY, null);
     const activeId =
       rawActiveId && saved.some((s) => s.id === rawActiveId)
         ? rawActiveId
         : saved[0]?.id || null;
-    if (Array.isArray(rawSaved) && saved.length !== rawSaved.length) {
-      writeStorage(SESSIONS_KEY, saved);
-      writeStorage(ACTIVE_SESSION_KEY, activeId);
-    }
     return {
+      archiveDamaged: !Array.isArray(rawSaved) || saved.length !== rawSaved.length,
+      management: undefined as CloudRoomMeta['management'],
       sessions: saved,
       activeSessionId: activeId,
       syncState: 'local' as SyncConnectionState,
@@ -176,6 +167,9 @@ export const useScoreboardStore = defineStore('scoreboard', {
   },
 
   getters: {
+    canManage(): boolean {
+      return this.activeSession?.syncMode !== 'cloud' || cloudSyncAdapter.name !== 'memfire-cloud' || !!this.management?.host;
+    },
     activeSession(state): ScoreSession | null {
       if (!state.activeSessionId) return null;
       return state.sessions.find((s) => s.id === state.activeSessionId) || null;
@@ -203,18 +197,24 @@ export const useScoreboardStore = defineStore('scoreboard', {
 
   actions: {
     persist() {
-      const trimmed = pruneLocalSessions(this.sessions);
+      const trimmed = sortedSessions(this.sessions);
       this.sessions = trimmed;
       if (this.activeSessionId && !trimmed.some((s) => s.id === this.activeSessionId)) {
         this.activeSessionId = trimmed[0]?.id || null;
       }
-      writeStorage(SESSIONS_KEY, trimmed);
+      if (this.archiveDamaged || !writeStorage(SESSIONS_KEY, trimmed)) {
+        recordFault('local', 'storage');
+        this.syncError = this.archiveDamaged ? '本地存档异常，已保留原件' : '存储空间不足，本次变更尚未保存';
+        if (typeof uni !== 'undefined') uni.showToast?.({ title: this.syncError, icon: 'none' });
+        return;
+      }
       writeStorage(ACTIVE_SESSION_KEY, this.activeSessionId);
     },
 
     selectSession(id: string) {
       const exists = this.sessions.some((s) => s.id === id);
       if (!exists) return;
+      if (this.activeSessionId !== id) this.management = undefined;
       this.activeSessionId = id;
       this.persist();
     },
@@ -249,6 +249,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     deleteSession(id: string) {
       this.sessions = this.sessions.filter((s) => s.id !== id);
       if (this.activeSessionId === id) {
+        this.management = undefined;
         this.disconnectLiveSync();
         this.activeSessionId = this.sessions[0]?.id || null;
       }
@@ -456,7 +457,8 @@ export const useScoreboardStore = defineStore('scoreboard', {
           cur.metaDirty = undefined;
           this.persist();
         })
-        .catch(() => {
+        .catch((err: unknown) => {
+          this.syncError = err instanceof Error ? err.message : '资料同步失败';
           // 保留 metaDirty=true，联网重连后由 flushPendingOutbox 自动补发
         });
     },
@@ -464,6 +466,11 @@ export const useScoreboardStore = defineStore('scoreboard', {
     addPlayer(name: string, avatarUrl?: string, clientId?: string): string | null {
       const session = this.activeSession;
       if (!session) return null;
+      if (!this.canManage && clientId !== getOrCreateClientId()) return null;
+      if (session.syncMode === 'cloud' && cloudSyncAdapter.name === 'memfire-cloud' && session.players.filter(p=>p.active).length >= 12) {
+        if (typeof uni !== 'undefined') uni.showToast?.({title:'房间已满',icon:'none'});
+        return null;
+      }
       const clean = name.trim().slice(0, 12) || `玩家${session.players.length + 1}`;
       const cleanAvatar = (avatarUrl || '').trim();
       const newId = generateId('p');
@@ -494,6 +501,10 @@ export const useScoreboardStore = defineStore('scoreboard', {
     ) {
       const session = this.activeSession;
       if (!session) return;
+      if (!this.canManage && playerId !== this.management?.memberId) {
+        if (typeof uni !== 'undefined') uni.showToast?.({ title: '旧席位请由房主修改', icon: 'none' });
+        return;
+      }
       const target = session.players.find((p) => p.id === playerId);
       if (!target) return;
       let changed = false;
@@ -552,7 +563,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       if (addedId) {
         saveRoomPlayerBinding(session.roomCode, addedId);
       }
-      return { ok: true, action: 'joined', playerId: addedId || undefined };
+      return { ok: !!addedId, action: 'joined', playerId: addedId || undefined };
     },
 
     claimOrJoinWithWechatProfile(input: {
@@ -571,6 +582,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     removePlayer(playerId: string): boolean {
+      if (!this.canManage) return false;
       const session = this.activeSession;
       if (!session) return false;
       const activePlayers = session.players.filter((p) => p.active);
@@ -585,6 +597,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     updateSessionSettings(patch: { title?: string; initialScore?: number; quickSteps?: number[] }) {
+      if (!this.canManage) return;
       const session = this.activeSession;
       if (!session) return;
       if (patch.title !== undefined && patch.title.trim()) {
@@ -654,6 +667,8 @@ export const useScoreboardStore = defineStore('scoreboard', {
         const meta = await cloudSyncAdapter.createRoom(session);
         session.roomCode = meta.roomCode;
         session.syncMode = 'cloud';
+        this.management = meta.management;
+        if (meta.management && session.events.length) markEventsPending(session, session.events.map(e=>e.id));
         session.updatedAt = Date.now();
         const myPlayerId = resolveCurrentPlayerId(session, getOrCreateClientId());
         if (myPlayerId) {
@@ -675,14 +690,15 @@ export const useScoreboardStore = defineStore('scoreboard', {
       mode: 'lan' | 'cloud',
       fetched: { meta: CloudRoomMeta; events: ScoreEvent[] }
     ): ScoreSession {
-      const existing = this.sessions.find((s) => s.roomCode === code);
+      this.management = fetched.meta.management;
+      const existing = this.sessions.find((s) => s.roomCode === code && s.syncMode === mode);
       if (existing) {
         existing.title = fetched.meta.title;
         existing.initialScore = fetched.meta.initialScore;
         existing.quickSteps = fetched.meta.quickSteps;
         const mergedPlayersRes = mergePlayers(existing.players, fetched.meta.players);
         existing.players = mergedPlayersRes.players;
-        if (mergedPlayersRes.hasLocalOnlyPlayers) {
+        if (mergedPlayersRes.hasLocalOnlyPlayers && (!fetched.meta.management || fetched.meta.management.host)) {
           existing.metaDirty = true;
         }
         // 已在远端出现的事件从待发队列清除
@@ -847,6 +863,24 @@ export const useScoreboardStore = defineStore('scoreboard', {
       };
     },
 
+    async leaveCloudRoom() {
+      const s = this.activeSession;
+      if (!s?.roomCode || !this.management || this.management.host || !cloudSyncAdapter.leaveRoom) return;
+      if (s.pendingEventIds?.length || s.metaDirty) throw new Error('仍有未同步变更，请先同步');
+      this.disconnectLiveSync();
+      try {
+        await cloudSyncAdapter.leaveRoom(s.roomCode);
+        s.roomCode = null;
+        s.syncMode = 'local';
+        this.management = undefined;
+        this.syncState = 'local';
+        this.persist();
+      } catch (err) {
+        this.connectLiveSync();
+        throw err;
+      }
+    },
+
     async manualSyncNow(): Promise<boolean> {
       const session = this.activeSession;
       if (!session || !session.roomCode) return false;
@@ -881,6 +915,10 @@ export const useScoreboardStore = defineStore('scoreboard', {
             session.updatedAt = Math.max(session.updatedAt, fetched.meta.updatedAt);
             this.persist();
           }
+        }
+        if (session.pendingEventIds?.length || session.metaDirty) {
+          this.syncError ||= '仍有变更等待同步';
+          return false;
         }
         return true;
       } catch (err: unknown) {
@@ -918,6 +956,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       subscribedKey = key;
 
       activeUnsubscribe = adapter.subscribe(roomCode, {
+        onError: (message) => { this.syncError = message; },
         onEvents: (remoteEvents) => {
           const cur = this.sessions.find((s) => s.id === targetSessionId);
           if (!cur) return;
@@ -936,6 +975,10 @@ export const useScoreboardStore = defineStore('scoreboard', {
         onMetaUpdate: (meta) => {
           const cur = this.sessions.find((s) => s.id === targetSessionId);
           if (!cur) return;
+          this.management = meta.management;
+          if (cur.metaDirty && meta.management && (meta.management.host ||
+            cur.players.some(p => p.active && p.clientId === getOrCreateClientId() &&
+              (p.id === meta.management?.memberId || !meta.players.some(remote => remote.id === p.id))))) return;
           cur.title = meta.title;
           cur.initialScore = meta.initialScore;
           cur.quickSteps = meta.quickSteps;
@@ -944,7 +987,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
           cur.updatedAt = Math.max(cur.updatedAt, meta.updatedAt);
 
           // 并发进房自愈：若远端玩家列表丢掉了本机刚加入的新玩家，把合并后的并集回写云端收敛
-          if (mergedPlayersRes.hasLocalOnlyPlayers) {
+          if (mergedPlayersRes.hasLocalOnlyPlayers && (!meta.management || meta.management.host)) {
             cur.metaDirty = true;
             this.persist();
             const now = Date.now();

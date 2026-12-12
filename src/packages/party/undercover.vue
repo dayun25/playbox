@@ -101,6 +101,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import { pollDelay } from '@/shared/utils/rpc';
 import { ref, computed } from 'vue';
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
@@ -124,9 +125,23 @@ function pauseRoom() {
   room.value = undefined;
   error.value = '';
 }
-let polling: ReturnType<typeof setInterval> | undefined;
+let polling: ReturnType<typeof setTimeout> | undefined;
+let active = false;
+let lastChange = Date.now();
+let failures = 0;
 function stop() {
-  clearInterval(polling);
+  active = false;
+  clearTimeout(polling);
+  hide();
+}
+function schedule() {
+  clearTimeout(polling);
+  if (!active || !room.value) return;
+  const playing = room.value.phase === 'playing';
+  const voting = playing && room.value.players.some(p=>p.voted);
+  const idle = room.value.phase === 'finished' ? 300000 : voting ? 0 : Date.now() - lastChange;
+  const delay = pollDelay(idle, failures);
+  polling = setTimeout(() => void send('read'), playing && !failures ? Math.min(delay, 6000) : delay);
 }
 onHide(stop);
 onUnload(() => {
@@ -135,10 +150,8 @@ onUnload(() => {
 });
 onShow(() => {
   stop();
+  active = true;
   if (saved.value) void send('read');
-  polling = setInterval(() => {
-    if (room.value) void send('read');
-  }, 3000);
 });
 function clearSeat() {
   hide();
@@ -192,12 +205,18 @@ async function send(action: Action, target?: string) {
       action,
       action === 'create' || action === 'join'
         ? { name: name.value.trim(), code: code.value }
-        : { ...saved.value, turn: room.value?.turn, target },
+        : { ...saved.value, turn: room.value?.turn, target, etag: action === 'read' ? room.value?.etag : undefined },
     );
     if (current !== generation) return;
     error.value = '';
+    failures = 0;
+    if ('unchanged' in result) return;
     if ('left' in result) return clearSeat();
     if (result.turn !== room.value?.turn) hide();
+    if (!room.value || room.value.turn !== result.turn || room.value.players.length !== result.players.length ||
+        room.value.players.some((p,i) => p.voted !== result.players[i].voted || p.id !== result.players[i].id)) {
+      lastChange = Date.now();
+    }
     room.value = result;
     if (result.ticket !== saved.value?.ticket) {
       saved.value = { code: result.code, ticket: result.ticket };
@@ -205,11 +224,13 @@ async function send(action: Action, target?: string) {
     }
   } catch (e) {
     if (current !== generation) return;
+    failures++;
     error.value = (e as Error).message;
     if (action !== 'read') uni.showToast({ title: error.value, icon: 'none' });
     if (['房间不存在或已过期', '座位已失效'].includes(error.value)) clearSeat();
   } finally {
     busy = false;
+    schedule();
   }
 }
 </script>

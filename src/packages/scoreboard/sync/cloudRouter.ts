@@ -32,6 +32,7 @@ export function createCloudRouterAdapter(): RoomSyncAdapter {
       }
       return true;
     },
+    leaveRoom: async (code) => { await pick().leaveRoom?.(code); },
     createRoom: (session) => pick().createRoom(session),
     fetchRoom: (roomCode, options) => pick().fetchRoom(roomCode, options),
     pushEvents: (roomCode, events, options) => pick().pushEvents(roomCode, events, options),

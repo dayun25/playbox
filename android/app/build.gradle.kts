@@ -52,8 +52,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            val customReleaseSigning = signingConfigs.findByName("release")
-            signingConfig = customReleaseSigning ?: signingConfigs.getByName("debug")
+            // With a different signing certificate Android cannot replace the v2.0 debug APK.
+            if (System.getenv("PLAYBOX_PARALLEL_INSTALL") == "true") {
+                applicationIdSuffix = ".stable"
+            }
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

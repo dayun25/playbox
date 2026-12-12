@@ -24,9 +24,7 @@ import {
   startLanRoomDiscovery
 } from '@/packages/scoreboard/sync/lanUdp';
 import {
-  LOCAL_SESSION_TTL_MS,
-  MAX_SAVED_SESSIONS,
-  pruneLocalSessions,
+  sortedSessions,
   resolveCurrentPlayerId,
   setLanSyncAdapter,
   setScoreSyncAdapter,
@@ -577,7 +575,7 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     expect(nextName).not.toBe(first.nickname);
   });
 
-  it('本地对局自动清理超过 30 天未活动的旧局并限制最多 30 局', () => {
+  it('本地旧局不按日期或数量自动删除', () => {
     const now = 1_800_000_000_000;
     const expired = {
       id: 'old_1',
@@ -589,8 +587,8 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
       events: [],
       syncMode: 'local' as const,
       hostClientId: 'dev_1',
-      createdAt: now - LOCAL_SESSION_TTL_MS - 10_000,
-      updatedAt: now - LOCAL_SESSION_TTL_MS - 1000
+      createdAt: now - 30 * 86400000 - 10_000,
+      updatedAt: now - 30 * 86400000 - 1000
     };
     const freshList = Array.from({ length: 35 }, (_, i) => ({
       ...expired,
@@ -599,13 +597,13 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
       updatedAt: now - i * 1000
     }));
 
-    const pruned = pruneLocalSessions([expired, ...freshList], now);
-    expect(pruned.some((s) => s.id === 'old_1')).toBe(false);
-    expect(pruned.length).toBe(MAX_SAVED_SESSIONS);
+    const pruned = sortedSessions([expired, ...freshList]);
+    expect(pruned.some((s) => s.id === 'old_1')).toBe(true);
+    expect(pruned.length).toBe(36);
     expect(pruned[0].id).toBe('fresh_0');
   });
 
-  it('Supabase/MemFire 建房时按 6 小时节流自动调用 7 天过期清理 RPC', async () => {
+  it('计分建房只调用云函数，不主动清理房间', async () => {
     saveCloudSyncConfig({
       provider: 'memfire',
       memfireUrl: 'https://demo.supabase.co',
@@ -613,16 +611,12 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     });
 
     const calledUrls: string[] = [];
-    (globalThis as unknown as { uni: unknown }).uni = {
-      request: (opts: {
-        url: string;
-        success: (res: { statusCode: number; data: unknown }) => void;
-      }) => {
+    (globalThis as unknown as {uni:unknown}).uni = {
+      request: (opts: {url:string;data:{req:{code:string}};success:(res:{statusCode:number;data:unknown})=>void})=>{
         calledUrls.push(opts.url);
-        opts.success({ statusCode: 200, data: {} });
+        opts.success({statusCode:200,data:{ticket:'test',meta:{roomCode:opts.data.req.code},events:[]}});
       }
     };
-
     const adapter = createMemfireAdapter();
     const sampleSession = {
       id: 'sb_m1',
@@ -641,9 +635,7 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     await adapter.createRoom(sampleSession);
     await adapter.createRoom({ ...sampleSession, roomCode: 'MEM002' });
 
-    const rpcCalls = calledUrls.filter((u) => u.endsWith('/rest/v1/rpc/cleanup_expired_rooms'));
-    // 连续建两次房，6 小时节流只触发 1 次过期清理 RPC
-    expect(rpcCalls.length).toBe(1);
+    expect(calledUrls).toEqual(Array(2).fill('https://demo.supabase.co/functions/v1/playbox'));
   });
 
   it('离线待发队列（Outbox）在断网暂存、恢复在线后自动补发到云端', async () => {

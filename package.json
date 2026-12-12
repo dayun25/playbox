@@ -14,6 +14,7 @@
     "build:h5": "uni build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:db": "node scripts/build-install.mjs --check && node scripts/check-undercover.mjs && node --experimental-strip-types scripts/check-upgrade.mjs && node --experimental-strip-types scripts/check-upgrade.mjs --from-01",
     "test:watch": "vitest"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@dcloudio/types": "^3.4.8",
     "@dcloudio/uni-cli-shared": "3.0.0-5030920261208003",
     "@dcloudio/vite-plugin-uni": "3.0.0-5030920261208003",
+    "@electric-sql/pglite": "0.6.3",
     "@types/node": "^22.0.0",
     "miniprogram-api-typings": "^3.12.2",
     "typescript": "^5.4.5",
