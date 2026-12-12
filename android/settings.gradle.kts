@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DayunPlaybox"
+rootProject.name = "playbox"
 include(":app")

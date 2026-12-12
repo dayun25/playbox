@@ -1,4 +1,8 @@
-# 大云的百宝箱（微信小程序 + App + H5 · 线下聚会工具合集）
+# playbox · 大云的百宝箱
+
+[打开网页版](https://dayun25.github.io/box/) · [下载 Android 版](https://dayun25.github.io/box/download/)
+
+源码仓库为 `dayun25/playbox`。网页由 `dayun25/box` 独立发布，分享链接统一使用 `/box/`。
 
 朋友线下聚会工具集成平台，采用 **uni-app（Vue 3 + TypeScript + Pinia）+ 独立分包 + Local-First（本地优先）+ 多端编译（微信小程序 / App / H5）** 架构：
 
@@ -62,7 +66,7 @@ pnpm build:h5
 3. GitHub Actions 将全自动完成：
    - [.github/workflows/release-app.yml](.github/workflows/release-app.yml)：跑通类型检查与全部单测 → 构建离线 H5 资源 → 用 Gradle 编译出已签名的 **`DayunPlaybox-Android.apk`** → 自动发布 GitHub Release；
    - [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml)：自动把最新 `.apk` 同源镜像到发布页并配置多条国内加速通道（`ghfast.top` / `gh-proxy.com` / 同源直链），同时部署在线 H5 体验版；
-   - 约 3~5 分钟后，打开 **`https://dayun25.github.io/charades-miniprogram/`** 即可一键加速下载安装 Android APK，或用 iPhone 直接打开在线版！
+   - 发布后可访问[网页版](https://dayun25.github.io/box/)或[安装包下载页](https://dayun25.github.io/box/download/)。
 
 ### 3. 导入微信开发者工具
 1. 打开微信开发者工具，选择「导入项目」。

@@ -116,7 +116,7 @@ jobs:
             git push --force "git@github.com:${TARGET_REPO}.git" gh-pages:gh-pages
           rm -rf .git ~/.ssh/box_deploy_key
 
-      - name: Assemble redirect stub for legacy /charades-miniprogram/ URL
+      - name: Redirect the source repository Pages site to /box/
         run: |
           set -euo pipefail
           mkdir -p _old_site/h5 _old_site/download

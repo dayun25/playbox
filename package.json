@@ -1,8 +1,10 @@
 {
-  "name": "party-playbox-miniprogram",
+  "name": "playbox",
   "version": "2.0.0",
   "private": true,
-  "description": "大云的百宝箱 — 朋友线下聚会游戏工具集成微信小程序（比划词卡 + 全能通用计分板）",
+  "description": "大云的百宝箱 · 线下聚会游戏与计分工具，支持微信小程序、Android 和 H5",
+  "homepage": "https://dayun25.github.io/box/",
+  "repository": "github:dayun25/playbox",
   "scripts": {
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
