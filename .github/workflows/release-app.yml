@@ -51,6 +51,7 @@ jobs:
         run: |
           pnpm build:h5
           pnpm build:mp-weixin
+          node scripts/check-public-build.mjs h5 mp-weixin
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

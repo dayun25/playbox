@@ -28,6 +28,7 @@ interface TimingEntry {
   id?: string;
 }
 export function recentTimings(): TimingEntry[] {
+  if (!import.meta.env.DEV) return [];
   const saved = readStorage<TimingEntry[]>(perfKey, []);
   return Array.isArray(saved)
     ? saved.filter((x) => x && x.at > Date.now() - 7 * 86400000).slice(0, 20)
@@ -42,6 +43,7 @@ export function recordTiming(
   status: number,
   headers: Record<string, unknown> = {},
 ) {
+  if (!import.meta.env.DEV) return;
   if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(actionNames, action)) return;
   const header = (name: string) =>
     String(headers[Object.keys(headers).find((k) => k.toLowerCase() === name) || ''] || '');
@@ -91,6 +93,7 @@ export function recordFault(service: Service, fault: Fault) {
 type Probe = () => Promise<{ ok: boolean; message: string }>;
 
 export function showDiagnostics(probe?: Probe) {
+  if (!import.meta.env.DEV) return;
   const names = { score: '计分板', party: '卧底', local: '本地', unicloud: '支付宝云' };
   const labels = {
     network: '网络中断',

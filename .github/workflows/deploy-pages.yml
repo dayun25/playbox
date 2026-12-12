@@ -57,6 +57,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build:h5
+          node scripts/check-public-build.mjs h5
 
       - name: Assemble site bundle with mirrored Release APK & multi-CDN manifest
         env:

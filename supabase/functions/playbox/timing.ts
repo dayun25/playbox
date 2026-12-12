@@ -55,9 +55,6 @@ export function measure(start: number, service: string, op: string, first: boole
       app: Math.max(0, total - beginMs - sqlMs - finishMs),
     };
     const round = (n: number) => Math.round(n * 10) / 10;
-    const timing = Object.entries(times)
-      .map(([key, n]) => key + ';dur=' + round(n))
-      .join(', ');
     if (first || op === 'ping' || total >= 750 || status >= 400 || Math.random() < sampleRate) {
       const log = {
         event: 'playbox_perf',
@@ -82,12 +79,7 @@ export function measure(start: number, service: string, op: string, first: boole
     }
     return Response.json(body, {
       status,
-      headers: {
-        ...headers,
-        'Server-Timing': timing,
-        'X-Playbox-Id': id,
-        'Access-Control-Expose-Headers': 'Server-Timing, X-Playbox-Id',
-      },
+      headers: { ...headers, 'X-Playbox-Id': id, 'Access-Control-Expose-Headers': 'X-Playbox-Id' },
     });
   }
   return {

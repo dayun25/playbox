@@ -43,10 +43,12 @@ async function call(action, args = {}, fn = 'score_service') {
   assert.ok(entry);
   assert.equal(entry.op, action);
   assert.equal(entry.status, response.status);
-  assert.match(
-    response.headers.get('server-timing'),
-    /^edge;dur=.+begin;dur=.+sql;dur=.+finish;dur=.+app;dur=/,
-  );
+  assert.equal(response.headers.has('server-timing'), false);
+  assert.doesNotMatch(response.headers.get('access-control-expose-headers'), /server-timing/i);
+  for (const field of ['edgeMs','beginMs','sqlMs','finishMs','appMs']) {
+    assert.ok(Number.isFinite(entry[field]) && entry[field] >= 0);
+    assert.equal(Object.hasOwn(result,field), false);
+  }
   if (response.ok && ['create', 'join', 'vote'].includes(action)) {
     assert.ok(entry.sqlBatches <= (action === 'create' ? 4 : 3), JSON.stringify(entry));
     assert.ok(entry.sqlCalls <= 7, JSON.stringify(entry));

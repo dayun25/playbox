@@ -342,6 +342,7 @@ const cloudForm = reactive<{
 });
 
 function openDiagnostics() {
+  if (!import.meta.env.DEV) return;
   const cfg = getCloudSyncConfig();
   const probe = cfg.memfireUrl && cfg.memfireAnonKey
     ? () => testMemfireConnection(cfg.memfireUrl, cfg.memfireAnonKey)
