@@ -43,5 +43,29 @@ export const TOOL_REGISTRY: ToolManifest[] = [
     entryPath: '/packages/charades/pages/home/index',
     orientation: 'landscape',
     enabled: true
+  },
+  {
+    id: 'undercover',
+    name: '谁是卧底',
+    tagline: '4～12 人 · 一人一部手机',
+    description: '输入房间码，各自看词。用一句话描述，投出藏在朋友里的卧底。',
+    emoji: '🕵️',
+    accentColor: '#C7B4FF',
+    badge: '多人联机',
+    entryPath: '/packages/party/undercover',
+    orientation: 'portrait',
+    enabled: !IS_CHARADES_ONLY_RELEASE
+  },
+  {
+    id: 'soup',
+    name: '海龟汤',
+    tagline: '2 人起 · 一人主持，大家推理',
+    description: '读出汤面，只用是、否或无关回答提问。一起还原故事真相。',
+    emoji: '🐢',
+    accentColor: '#8AE5C1',
+    badge: '离线可玩',
+    entryPath: '/packages/party/soup',
+    orientation: 'portrait',
+    enabled: !IS_CHARADES_ONLY_RELEASE
   }
 ];

@@ -11,6 +11,13 @@
   ],
   "subPackages": [
     {
+      "root": "packages/party",
+      "pages": [
+        { "path": "undercover" },
+        { "path": "soup" }
+      ]
+    },
+    {
       "root": "packages/charades",
       "pages": [
         {
