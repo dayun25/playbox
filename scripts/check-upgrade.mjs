@@ -89,6 +89,10 @@ if (from01) {
 }
 await stage(migration);
 await stage(migration);
+// Reproduce an installed Edge project before the profile extension.
+await db.exec('alter table playbox_private.seats drop column avatar; alter table playbox_private.rooms drop column game_mode');
+await stage('06_party_profile');
+await stage('06_party_profile');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -193,18 +197,26 @@ assert.ok(
     })
   ).error,
 );
-const uc = await call('create', { name: '房主' }, 'play_undercover');
+const uc = await call('create', { name: '房主', avatar: 'preset:12' }, 'play_undercover');
 assert.ok(uc.ticket, JSON.stringify(uc));
 assert.match((await call('join', { code: uc.code, name: '房主' }, 'play_undercover')).error, /昵称/);
 await assert.rejects(db.exec("select public.play_undercover('{}')"), /permission denied/);
 const party = (action, info) => call(action, info, 'party');
+assert.match((await party('join', { code: uc.code, name: '甲', avatar: 'https://example.invalid/photo' })).error, /头像/);
 const roster = [uc];
 for (const name of ['乙', '丙', '丁']) roster.push(await party('join', { code: uc.code, name }));
 const card = (p, turn = 0) => ({ ticket: p.ticket, code: uc.code, turn });
 assert.ok((await party('start', card(roster[1]))).error);
-assert.equal((await party('start', card(uc))).phase, 'playing');
+assert.equal(uc.players[0].avatar, 'preset:12');
+assert.ok((await party('start', { ...card(uc), mode: 'bogus' })).error);
+assert.ok((await party('start', { ...card(uc), theme: '未知' })).error);
+assert.ok((await party('start', { ...card(uc), theme: '生活百货', question: 101 })).error);
+assert.equal((await party('start', { ...card(uc), theme: '生活百货', question: 100 })).phase, 'playing');
 const readAll = async () => Promise.all(roster.map((p) => party('read', card(p))));
 const round = await readAll();
+assert.ok(round.every(p => p.mode === 'classic' && p.myRole === null));
+assert.deepEqual(new Set(round.map(p => p.word)), new Set(['投影仪', '电视机']));
+assert.ok(round.every(p => p.players.find(s => s.id === uc.me).avatar === 'preset:12'));
 assert.equal((await party('read', { ...card(uc), etag: round[0].etag })).unchanged, true);
 assert.ok(
   round.every((p) => p.word && p.players.every((x) => x.word === null && !x.ticket && x.spy === null)),
@@ -223,9 +235,11 @@ for (const p of round)
   await party('vote', { ...card(p, 2), target: p === spy ? round.find((x) => x !== p).me : spy.me });
 assert.equal((await party('read', card(uc))).winner, '平民');
 await party('reset', card(uc, 3));
-await party('start', card(uc, 4));
+await party('start', { ...card(uc, 4), mode: 'informed' });
 const replay = await readAll();
 const civilians = replay.filter((p) => replay.filter((x) => x.word === p.word).length === 3);
+assert.ok(replay.every(p => p.mode === 'informed' && p.myRole === (civilians.includes(p) ? 'civilian' : 'spy')));
+assert.ok(replay.every(p => p.players.every(s => s.spy === null && s.word === null)));
 for (let i = 0; i < 2; i++) {
   const active = replay.filter((p) => !civilians.slice(0, i).includes(p));
   for (const p of active)
@@ -236,9 +250,29 @@ for (let i = 0; i < 2; i++) {
 }
 assert.equal((await party('read', card(uc))).winner, '卧底');
 await party('reset', card(uc, 7));
-await party('kick', { ...card(uc, 8), target: round[1].me });
+await party('start', { ...card(uc, 8), mode: 'blank' });
+const blankRound = await readAll();
+const blanks = blankRound.filter(p => p.word === null);
+assert.equal(blanks.length, 1);
+const [blank] = blanks;
+const others = blankRound.filter(p => p !== blank);
+assert.ok(others[0].word && others.every(p => p.word === others[0].word));
+assert.ok(blankRound.every(p => p.mode === 'blank' && p.myRole === null &&
+  p.players.every(s => s.spy === null && s.word === null)));
+assert.ok(!JSON.stringify(blank).includes(others[0].word));
+assert.ok((await party('start', { ...card(uc, 9), mode: 'classic' })).error);
+for (const p of blankRound)
+  await party('vote', { ...card(p, 9), target: p === blank ? others[0].me : blank.me });
+const reveal = await party('read', card(uc));
+assert.equal(reveal.winner, '平民');
+assert.equal(reveal.players.find(p => p.spy).id, blank.me);
+assert.equal(reveal.players.find(p => p.spy).word, null);
+const waiting = await party('reset', card(uc, 10));
+assert.equal(waiting.mode, 'classic');
+assert.equal(waiting.word, null);
+await party('kick', { ...card(uc, 11), target: round[1].me });
 assert.ok((await party('read', card(round[1]))).error);
-assert.ok((await party('close', card(uc, 8))).left);
+assert.ok((await party('close', card(uc, 11))).left);
 assert.equal((await handler(new Request('https://example.invalid', { method: 'POST' }))).status, 401);
 assert.equal((await handler(new Request('https://example.invalid', { method: 'OPTIONS' }))).status, 204);
 assert.equal(

@@ -3,6 +3,7 @@ import { getMemfireConfig } from '@/shared/utils/memfireConfig';
 export interface Seat {
   id: string;
   name: string;
+  avatar?: string;
   host: boolean;
   alive: boolean;
   voted: boolean;
@@ -13,7 +14,10 @@ export interface Session {
   code: string;
   ticket: string;
 }
+export type GameMode = 'classic' | 'informed' | 'blank';
 export interface Room extends Session {
+  mode?: GameMode;
+  myRole?: 'spy' | 'civilian' | null;
   etag: string;
   players: Seat[];
   me: string;
@@ -27,7 +31,19 @@ export type Action =
   'create' | 'join' | 'read' | 'kick' | 'leave' | 'close' | 'start' | 'vote' | 'reset';
 export function requestRoom(
   action: Action,
-  params: Partial<Session> & { turn?: number; target?: string; name?: string; etag?: string },
+  params: Partial<Session> & {
+    turn?: number;
+    target?: string;
+    name?: string;
+    avatar?: string;
+    mode?: GameMode;
+    theme?: string;
+    question?: number;
+    etag?: string;
+  },
 ) {
-  return rpc<Room | {left:true} | {unchanged:true}>(getMemfireConfig(), 'party', { action, ...params });
+  return rpc<Room | { left: true } | { unchanged: true }>(getMemfireConfig(), 'party', {
+    action,
+    ...params,
+  });
 }

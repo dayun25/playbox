@@ -47,7 +47,12 @@ async function decode(request: Request) {
     typeof body.req.action === 'string' && actions[body.service].includes(body.req.action),
     '未知操作',
   );
-  check(body.service === 'score' || length <= 2048, '卧底请求超过 2 KB');
+  if (body.service === 'party') {
+    const avatar = body.req.avatar;
+    const extra = (body.req.action === 'create' || body.req.action === 'join') &&
+      typeof avatar === 'string' ? Math.min(24000, avatar.length) : 0;
+    check(length <= 2048 + extra, '卧底请求过大');
+  }
   return { service: body.service as keyof typeof actions, op: body.req.action, req: body.req };
 }
 

@@ -1,36 +1,23 @@
 import { check, finish, uuid, type Query, type Row, type Limits } from './db.ts';
-const pairs = [
-  '豆浆/牛奶',
-  '饺子/馄饨',
-  '火锅/麻辣烫',
-  '雨衣/雨伞',
-  '地铁/高铁',
-  '西瓜/哈密瓜',
-  '咖啡/奶茶',
-  '手套/袜子',
-  '耳机/音箱',
-  '煎饼/卷饼',
-  '相声/小品',
-  '月亮/太阳',
-  '沙发/躺椅',
-  '拖鞋/凉鞋',
-  '酸奶/冰淇淋',
-  '钢琴/吉他',
-  '蜜蜂/蝴蝶',
-  '电梯/扶梯',
-  '牙膏/洗面奶',
-  '橙子/橘子',
-  '电影/电视剧',
-  '围巾/领带',
-  '闹钟/手表',
-  '海豚/鲸鱼',
-  '汉堡/三明治',
-  '露营/野餐',
-  '书包/行李箱',
-  '元宵节/中秋节',
-  '口红/唇膏',
-  '红包/礼物',
-].map((pair) => pair.split('/'));
+import { decks } from './decks.ts';
+
+const pairs = Array.from(decks.values()).flat();
+function dealPair(req: Row) {
+  const theme = req.theme ?? '';
+  const question = req.question ?? 0;
+  const deck = theme === '' ? pairs : typeof theme === 'string' && decks.get(theme);
+  check(
+    deck &&
+      typeof question === 'number' &&
+      Number.isInteger(question) &&
+      question >= 0 &&
+      question <= deck.length &&
+      (theme || !question),
+    '请选择有效主题和题号',
+  );
+  return deck[question ? question - 1 : pick(deck.length)];
+}
+
 function pick(n: number) {
   return Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * n);
 }
@@ -85,8 +72,18 @@ function castVote(
 export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> {
   const op = String(req.action);
   const name = typeof req.name === 'string' ? req.name.trim() : '';
-  if (op === 'create' || op === 'join')
-    check(name && Array.from(name).length <= 10, '请输入 1～10 字昵称');
+  const avatar = req.avatar ?? '';
+  if (op === 'create' || op === 'join') {
+    check(name && Array.from(name).length <= 12, '请输入 1～12 字昵称');
+    check(
+      typeof avatar === 'string' &&
+        avatar.length <= 24000 &&
+        (!avatar ||
+          /^preset:(?:[0-9]|[1-3][0-9]|4[0-7])$/.test(avatar) ||
+          /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)),
+      '头像格式无效',
+    );
+  }
   if (op === 'create') {
     // Creation quota locks serialize capacity checks. The room and its host are inserted together.
     const [seat] = await q<{ room: string | null; ticket: string | null; at_capacity: boolean }>(
@@ -103,11 +100,12 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
             and not exists(select from playbox_private.rooms where code=candidate)
           limit 1 on conflict do nothing returning code
       ), host as (
-        insert into playbox_private.seats(room,name,host) select code,$3,true from room returning room,ticket
+        insert into playbox_private.seats(room,name,host,avatar) select code,$3,true,$4 from room returning room,ticket
       ) select at_capacity,host.room,host.ticket from capacity left join host on true`,
       Array.from({ length: 8 }, () => String(100000 + pick(900000))).join(','),
       cfg.max_rooms,
       name,
+      String(avatar),
     );
     check(!seat.at_capacity, '房间数量已达上限，请稍后再试');
     check(seat.room && seat.ticket, '分配房间码失败，请重试');
@@ -120,11 +118,12 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
   if (op === 'join') {
     check(room.phase === 'waiting', '游戏已开始，请等待下一局');
     const [seat] = await q<Seat>(
-      `insert into playbox_private.seats(room,name)
-      select $1,$2 where (select count(*) from playbox_private.seats where room=$1)<12
+      `insert into playbox_private.seats(room,name,avatar)
+      select $1,$2,$3 where (select count(*) from playbox_private.seats where room=$1)<12
       on conflict(room,name) do nothing returning ticket`,
       code,
       name,
+      String(avatar),
     );
     check(seat, '房间已满或昵称已被使用');
     return finish(q, 'party', op, code, seat.ticket);
@@ -157,22 +156,25 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       writes.push(q('update playbox_private.seats set alive=true,vote=null where room=$1', code));
       writes.push(
         q(
-          "update playbox_private.rooms set phase='waiting',turn=turn+1,spy=null,common_word=null,odd_word=null,notice='',winner=null where code=$1",
+          "update playbox_private.rooms set phase='waiting',game_mode='classic',turn=turn+1,spy=null,common_word=null,odd_word=null,notice='',winner=null where code=$1",
           code,
         ),
       );
       break;
     case 'start': {
       check(room.phase === 'waiting' && players.length >= 4, '等待室满 4 人才能开始');
-      const pair = pairs[pick(pairs.length)],
+      const mode = req.mode === undefined ? 'classic' : req.mode;
+      check(mode === 'classic' || mode === 'informed' || mode === 'blank', '请选择有效的游戏模式');
+      const pair = dealPair(req),
         side = pick(2);
       writes.push(
         q(
-          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4 where code=$1",
+          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4,game_mode=$5 where code=$1",
           code,
           pair[side],
-          pair[1 - side],
+          mode === 'blank' ? null : pair[1 - side],
           players[pick(players.length)].id,
+          mode,
         ),
       );
       break;

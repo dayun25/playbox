@@ -1,5 +1,6 @@
 <template>
   <view class="hub-page">
+    <ProfileSheet v-if="editingProfile" @close="editingProfile = false" @saved="editingProfile = false" />
     <!-- 顶部品牌栏与紧凑工具按钮（单屏直达核心工具） -->
     <view class="hub-header">
       <view class="brand-wrap">
@@ -8,6 +9,10 @@
         <text class="brand-desc">朋友线下聚会神器 · 开局即玩</text>
       </view>
       <view class="header-right">
+        <view v-if="!isCharadesOnly" class="profile-pill" @tap="editingProfile = true">
+          <image v-if="appStore.avatarUrl" :src="appStore.avatarUrl" mode="aspectFill" />
+          <text>{{ appStore.nickname === '我' ? '我的名片' : appStore.nickname }}</text> ✎
+        </view>
         <view class="header-icons">
           <view
             class="icon-toggle"
@@ -237,6 +242,7 @@ import { showDiagnostics } from '@/shared/utils/diagnostics';
 import { computed, reactive, ref } from 'vue';
 import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app';
 import { IS_CHARADES_ONLY_RELEASE, TOOL_REGISTRY } from '@/config/tools';
+import ProfileSheet from '@/shared/components/ProfileSheet.vue';
 import { useAppStore } from '@/shared/stores/app';
 import { playSound, triggerVibrate } from '@/shared/utils/audio';
 import {
@@ -267,6 +273,7 @@ const POLL_PRESETS = [
 ];
 
 const appStore = useAppStore();
+const editingProfile = ref(false);
 const isCharadesOnly = IS_CHARADES_ONLY_RELEASE;
 const tools = TOOL_REGISTRY.filter((t) => t.enabled);
 
@@ -628,6 +635,19 @@ onShareAppMessage(() => ({
   margin-top: 22px;
 }
 
+.profile-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 20px;
+  border: 2px solid var(--ink);
+  background: white;
+  font-size: 13px;
+  font-weight: 800;
+}
+.profile-pill image { width: 26px; height: 26px; border-radius: 50%; }
+.profile-pill text { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header-icons {
   display: flex;
   align-items: center;

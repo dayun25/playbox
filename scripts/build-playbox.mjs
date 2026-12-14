@@ -1,7 +1,7 @@
 // Single-file version for the Supabase dashboard. Preserve TypeScript and npm: imports.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import ts from 'typescript';
-const files = ['db', 'timing', 'score', 'undercover', 'handler', 'index'];
+const files = ['db', 'timing', 'score', 'decks', 'undercover', 'handler', 'index'];
 const imports = new Set();
 const modules = files.map((name) => {
   const path = 'supabase/functions/playbox/' + name + '.ts';

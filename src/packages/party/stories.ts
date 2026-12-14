@@ -1,62 +1,61 @@
-export const stories = [
-  [
-    '迟到的掌声',
-    '她在台上唱完最后一句，台下一片安静。直到她把双手放下，掌声才响起来。',
-    '她的手一直在说话。',
-    '她边唱边用手语表演。歌声停下后，最后一句手语还没做完。观众等她完整表达后才鼓掌。',
-  ],
-  [
-    '消失的楼层',
-    '他每天回家只坐电梯到七楼，再走三层楼梯。只有下雨时，他能直接到十楼。',
-    '雨天他手里多了件东西。',
-    '他是个小朋友，平时只能按到七楼按钮。下雨带了长柄伞，就能用伞柄够到十楼。',
-  ],
-  [
-    '空椅子',
-    '拍全家福时，爸爸坚持在中间留一把空椅子。照片洗出来后，椅子上果真坐着一个人。',
-    '按下快门的人也想入镜。',
-    '爸爸设置了延时拍摄。大家站好后，他按下快门，跑回中间的椅子坐下，几秒后相机才拍照。',
-  ],
-  [
-    '午夜来电',
-    '陌生人接起电话，没听到一个字，对方就挂了。打电话的人终于安心睡着了。',
-    '两个人之间只隔了一堵墙。',
-    '酒店隔壁客人的鼾声太响。他拨通隔壁房间的座机，听见对方接起，知道人已经醒了，便趁安静赶快入睡。',
-  ],
-  [
-    '倒走的冠军',
-    '终点就在前方，所有选手却背对终点。第一个冲线的人还在拼命看着落后的对手。',
-    '场上没有跑道，只有航道。',
-    '这是赛艇比赛。划手背朝前进方向坐着，领先的划手自然能看见身后的其他艇。',
-  ],
-  [
-    '最贵的一滴水',
-    '一滴水落下，全场欢呼。为了等到这滴水，大家已经盯着一块冰看了三个小时。',
-    '有人猜中了一个时间。',
-    '商场举办猜冰块融化时间的活动。冰里冻着一枚金币，最后一滴冰水滴落时金币掉进了托盘，猜中时间的人获得大奖。',
-  ],
-  [
-    '无声的闹钟',
-    '每天早上七点，一盏灯准时亮起。睡着的人看不到灯光，却每次都被它叫醒。',
-    '先醒来的另有其人。',
-    '定时灯照亮了鸟笼，鹦鹉以为天亮了，开始大声模仿主人起床的闹铃。',
-  ],
-  [
-    '没寄出的信',
-    '她每周写信给同一个人，从不贴邮票，也从不发送电子邮件。对方每次都在同一张纸上回复。',
-    '两个人不会同时出现。',
-    '她和同事轮流值白班和夜班。他们在交接本上互留书信，下一班的人就在同一页空白处回复。',
-  ],
-  [
-    '奇怪的失物招领',
-    '他把自己的电话号码写在纸上，拍了张照片，就把纸扔了。几天后，一个陌生人凭这张照片联系到他。',
-    '他想找回的正是拍照用的东西。',
-    '这是相机存储卡里的第一张照片。相机遗失后，捡到的人翻到第一张，看见号码便联系了他。',
-  ],
-  [
-    '两张车票',
-    '女孩给自己买了两张同一班车的相邻座位票。检票员看到她独自上车，却很自然地验了两张。',
-    '她带的东西比她还高。',
-    '她带着一把大提琴。按这趟车的规定，大型乐器可以购买座位票，琴盒就固定在她旁边的座位上。',
-  ],
-].map(([title, puzzle, hint, answer]) => ({ title, puzzle, hint, answer }));
+import daily from './stories/daily';
+import travel from './stories/travel';
+import stage from './stories/stage';
+import clues from './stories/clues';
+
+export const levels = ['轻松', '进阶', '烧脑'] as const;
+export const styles = ['常规', '悬疑惊悚'] as const;
+type Level = (typeof levels)[number];
+type Style = (typeof styles)[number];
+type Row = readonly [number, Level, Style, string, string, string, string];
+
+const books: Record<string, readonly Row[]> = {
+  舞台竞技: stage,
+  日常反转: daily,
+  奇妙线索: clues,
+  旅途见闻: travel,
+};
+
+export const soupThemes = Object.keys(books);
+// Saved playlists refer to stable IDs, independently of how the four books are grouped.
+export const stories = Object.entries(books)
+  .flatMap(([theme, rows]) =>
+    rows.map(([id, level, style, title, puzzle, hint, answer]) => ({
+      id,
+      theme,
+      level,
+      style,
+      title,
+      puzzle,
+      hint,
+      answer,
+    })),
+  )
+  .sort((a, b) => a.id - b.id);
+
+export function storyIds(theme: string, level = '', style = '') {
+  return stories
+    .filter(
+      (s) =>
+        (!theme || s.theme === theme) && (!level || s.level === level) && (!style || s.style === style),
+    )
+    .map((s) => s.id);
+}
+
+// Extend a valid older shuffle without moving the current story or replaying finished ones.
+export function restoreOrder(
+  ids: number[],
+  prior: number[],
+  index: number,
+  shuffle: (ids: number[]) => number[],
+) {
+  const remaining = new Set(ids);
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= prior.length ||
+    !prior.every((id) => remaining.delete(id))
+  )
+    return [];
+  return [...prior, ...shuffle([...remaining])];
+}

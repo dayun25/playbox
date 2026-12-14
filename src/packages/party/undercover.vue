@@ -2,25 +2,43 @@
   <view class="table">
     <view class="bar"><view class="ink-btn" @tap="back">←</view>谁是卧底</view>
     <view v-if="error" class="warn">{{ error }}</view>
+    <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
     <block v-if="!room">
       <view class="ink-box panel hero">
-        <view class="label">🕵️　4～12 人 · 1 名卧底</view>
+        <view class="label">🕵️　多人联机 · 4～12 人</view>
         <view class="title">谁拿到了不同的词？</view>
-        <view class="copy"
-          >每人用自己的手机进房。轮流用一句话描述自己的词，别直接说出答案。讨论后各投一票。</view
-        >
+        <view class="copy">每人用自己的手机进房。轮流描述手里的词，讨论后投出卧底。</view>
       </view>
-      <view v-if="saved" class="ink-box panel">
-        <view class="ink-btn action ink-btn-yellow" @tap="send('read')">回到房间 {{ saved.code }}</view>
-        <view class="link" @tap="forget">忘记这个座位</view>
+      <view class="ink-box panel">
+        <view class="line" @tap="editing = true">
+          <image v-if="app.avatarUrl" class="avatar" :src="app.avatarUrl" mode="aspectFill" />
+          <view class="grow label">{{ app.nickname }}</view>
+          <view class="link">编辑名片</view>
+        </view>
+        <view class="ink-btn action hero" @tap="enter(true)">{{
+          pending === 'create' ? '正在建房…' : '创建联机房间'
+        }}</view>
+        <view class="hint">已有房间？输入房主分享的 6 位房间码。</view>
+        <view class="line">
+          <input
+            class="field grow"
+            type="number"
+            maxlength="6"
+            v-model="code"
+            placeholder="房间码"
+            @confirm="enter(false)"
+          />
+          <view class="ink-btn small ink-btn-yellow" @tap="enter(false)">{{
+            pending === 'join' ? '加入中…' : '加入房间'
+          }}</view>
+        </view>
       </view>
-      <view v-else class="ink-box panel">
-        <view class="label">你的昵称</view>
-        <input class="field" v-model="name" maxlength="10" placeholder="朋友怎么称呼你？" />
-        <view class="ink-btn action hero" @tap="enter(true)">{{pending === 'create' ? '正在建房…' : '创建房间'}}</view>
-        <view class="hint">已有房间？向房主索取 6 位房间码。</view>
-        <input class="field" type="number" maxlength="6" v-model="code" placeholder="输入房间码" />
-        <view class="ink-btn action ink-btn-yellow" @tap="enter(false)">{{pending === 'join' ? '正在加入…' : '加入房间'}}</view>
+      <view v-if="seats.length" class="ink-box panel">
+        <view class="label">保留的座位</view>
+        <view v-for="seat in seats" :key="seat.code" class="line">
+          <view class="ink-btn action" @tap="resume(seat)">回到房间 {{ seat.code }}</view>
+          <view class="link" @tap="forget(seat)">忘记</view>
+        </view>
       </view>
       <view class="hint">最高票者出局，平票重投。卧底出局则平民胜，卧底坚持到最后两人则卧底胜。</view>
     </block>
@@ -41,8 +59,12 @@
         <view v-if="room.notice" class="label">{{ room.notice }}</view>
       </view>
       <block v-if="room.phase === 'playing'">
+        <view class="hint">{{ selectedMode.name }}模式 · {{ selectedMode.info }}</view>
         <view class="secret" @tap="toggle">
-          <view class="title">{{ visible ? room.word : '🔒 查看我的词' }}</view>
+          <view class="title card-word">{{ visible ? room.word || '' : '🔒 查看我的词' }}</view>
+          <view v-if="visible && room.mode === 'informed' && room.myRole" class="label">
+            {{ room.myRole === 'spy' ? '你是卧底' : '你是平民' }}
+          </view>
           <view class="label">{{ visible ? '轻触收起 · 15 秒后自动隐藏' : '只有你能查看这张牌' }}</view>
         </view>
         <view class="hint">{{
@@ -59,12 +81,19 @@
           ><view class="link" @tap="send('read')">刷新</view></view
         >
         <view v-for="(p, i) in room.players" :key="p.id" class="line seat">
+          <image
+            v-if="avatarSource(p.avatar)"
+            class="avatar"
+            :src="avatarSource(p.avatar)"
+            mode="aspectFill"
+          />
+          <view v-else class="avatar fallback">{{ initial(p.name) }}</view>
           <view class="grow"
             >{{ i + 1 }}. {{ p.name }}{{ p.host ? ' 👑' : ''
             }}{{ p.id === room.me ? '（我）' : '' }}</view
           >
           <view v-if="room.winner" :class="{ warn: p.spy }"
-            >{{ p.spy ? '卧底' : '平民' }} · {{ p.word }}</view
+            >{{ p.spy ? '卧底' : '平民' }} · {{ p.spy && room.mode === 'blank' ? '白板' : p.word }}</view
           >
           <view
             v-else-if="room.phase === 'waiting' && self.host && !p.host"
@@ -78,15 +107,43 @@
               v-if="p.alive && self.alive && !self.voted && p.id !== room.me"
               class="ink-btn small ink-btn-yellow"
               @tap="confirmAction('vote', p)"
-              >{{pending === 'vote' && voteTarget === p.id ? '提交中…' : '投票'}}</view
+              >{{ pending === 'vote' && voteTarget === p.id ? '提交中…' : '投票' }}</view
             >
           </block>
         </view>
       </view>
       <block v-if="room.phase === 'waiting'">
-        <view v-if="self.host" class="ink-btn action ink-btn-yellow" @tap="send('start')">{{
-          pending === 'start' ? '发牌中…' : room.players.length < 4 ? '还差 ' + (4 - room.players.length) + ' 人' : '开始发牌'
-        }}</view>
+        <view v-if="self.host" class="ink-box panel">
+          <view class="label">本局模式 · 发牌后锁定</view>
+          <view class="line modes">
+            <view
+              v-for="item in modes"
+              :key="item.id"
+              class="ink-btn grow small"
+              :class="{ 'ink-btn-yellow': item.id === mode }"
+              @tap="pending !== 'start' && (mode = item.id)"
+            >
+              {{ item.name }}{{ mode === item.id ? ' ✓' : '' }}
+            </view>
+          </view>
+          <view class="hint">{{ selectedMode.info }}</view>
+          <view class="label">房主选题 · 每个主题 {{ questionsPerTheme }} 组</view>
+          <ThemePicker :items="themes" :selected="theme" @pick="selectTheme" />
+          <QuestionPicker v-if="theme" :key="theme" :selected="question" @pick="question = $event" />
+        </view>
+        <view
+          v-if="self.host"
+          class="ink-btn action ink-btn-yellow"
+          :class="{ disabled: room.players.length < 4 }"
+          @tap="room.players.length >= 4 && send('start')"
+          >{{
+            pending === 'start'
+              ? '发牌中…'
+              : room.players.length < 4
+                ? '还差 ' + (4 - room.players.length) + ' 人'
+                : '开始发牌'
+          }}</view
+        >
         <view v-else class="hint">等待房主发牌，请保持页面打开。</view>
         <view class="link" @tap="confirmAction(self.host ? 'close' : 'leave')">{{
           self.host ? '解散房间' : '退出房间'
@@ -96,25 +153,56 @@
         room.winner ? '再来一局 · 返回等待室' : '中止本局'
       }}</view>
       <view v-else class="hint">房主可带大家返回等待室。</view>
-      <view class="link" @tap="pauseRoom">暂离并保留座位</view>
+      <view class="link" @tap="pauseRoom">返回联机大厅 · 保留座位</view>
     </block>
   </view>
 </template>
 <script setup lang="ts">
+import ProfileSheet from '@/shared/components/ProfileSheet.vue';
+import { useAppStore } from '@/shared/stores/app';
+import { partyAvatar, avatarSource } from '@/shared/utils/avatars';
+import { themes, questionsPerTheme } from './topics';
+import ThemePicker from './ThemePicker.vue';
+import QuestionPicker from './QuestionPicker.vue';
 import { pollDelay } from '@/shared/utils/rpc';
 import { ref, computed } from 'vue';
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
-import { requestRoom, type Room, type Session, type Seat, type Action } from './room';
+import { requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
 const key = 'party_undercover_v1';
 const saved = ref(readStorage<Session | null>(key, null));
+const seatsKey = 'party_seats_v1';
+const seats = ref(readStorage<Session[]>(seatsKey, []));
+if (saved.value && !seats.value.some((s) => s.code === saved.value?.code))
+  seats.value.unshift(saved.value);
 const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
 const votes = computed(() => alive.value.filter((p) => p.voted).length);
 const { visible, toggle, hide } = usePrivateCard();
-const name = ref('');
+const app = useAppStore();
+const initial = (name: string) => Array.from(name)[0];
+const editing = ref(false);
+const modes = [
+  { id: 'classic', name: '经典', info: '每个人只看自己的词，没人知道自己的身份。' },
+  { id: 'informed', name: '知情', info: '翻牌时同时看到自己的词和身份。' },
+  { id: 'blank', name: '白板', info: '卧底没有词，靠听大家的描述推理和伪装。' },
+] as const;
+const mode = ref<GameMode>('classic');
+const selectedMode = computed(
+  () =>
+    modes.find((m) => m.id === (room.value?.phase === 'waiting' ? mode.value : room.value?.mode)) ??
+    modes[0],
+);
+
+const theme = ref('');
+const question = ref(0);
+function selectTheme(value: string) {
+  if (theme.value === value) return;
+  theme.value = value;
+  question.value = 0;
+}
 const code = ref('');
 const error = ref('');
 const pending = ref<Action>();
@@ -126,6 +214,7 @@ function pauseRoom() {
   pending.value = undefined;
   hide();
   room.value = undefined;
+  code.value = '';
   error.value = '';
 }
 let polling: ReturnType<typeof setTimeout> | undefined;
@@ -141,7 +230,7 @@ function schedule() {
   clearTimeout(polling);
   if (!active || !room.value) return;
   const playing = room.value.phase === 'playing';
-  const voting = playing && room.value.players.some(p=>p.voted);
+  const voting = playing && room.value.players.some((p) => p.voted);
   const idle = room.value.phase === 'finished' ? 300000 : voting ? 0 : Date.now() - lastChange;
   const delay = pollDelay(idle, failures);
   polling = setTimeout(() => void send('read'), playing && !failures ? Math.min(delay, 6000) : delay);
@@ -154,25 +243,42 @@ onUnload(() => {
 onShow(() => {
   stop();
   active = true;
-  if (saved.value) void send('read');
+  if (room.value && saved.value) void send('read');
 });
-function clearSeat() {
-  hide();
-  saved.value = null;
-  room.value = undefined;
-  removeStorage(key);
+function resume(seat: Session) {
+  if (pending.value) return;
+  saved.value = seat;
+  void send('read');
 }
-function forget() {
+function clearSeat(seat = saved.value) {
+  if (!seat) return;
+  seats.value = seats.value.filter((s) => s.code !== seat.code);
+  writeStorage(seatsKey, seats.value);
+  if (seat.code === saved.value?.code) {
+    hide();
+    saved.value = null;
+    room.value = undefined;
+  }
+  if (readStorage<Session | null>(key, null)?.code === seat.code) removeStorage(key);
+}
+function forget(seat: Session) {
   uni.showModal({
     title: '忘记座位？',
     content: '此手机将无法恢复原来的身份。',
     success: (r) => {
-      if (r.confirm && !pending.value) clearSeat();
+      if (r.confirm && !pending.value) clearSeat(seat);
     },
   });
 }
 function enter(create: boolean) {
-  if (!name.value.trim()) return (error.value = '请填写昵称');
+  if (pending.value) return;
+  error.value = '';
+  const prior = seats.value.find((s) => s.code === code.value);
+  if (!create && prior) return resume(prior);
+  if (!app.nickname.trim() || app.nickname === '我') {
+    editing.value = true;
+    return;
+  }
   if (!create && !/^\d{6}$/.test(code.value)) return (error.value = '请输入 6 位房间码');
   void send(create ? 'create' : 'join');
 }
@@ -208,8 +314,16 @@ async function send(action: Action, target?: string) {
     const result = await requestRoom(
       action,
       action === 'create' || action === 'join'
-        ? { name: name.value.trim(), code: code.value }
-        : { ...saved.value, turn: room.value?.turn, target, etag: action === 'read' ? room.value?.etag : undefined },
+        ? { name: app.nickname.trim(), avatar: partyAvatar(app.avatarUrl), code: code.value }
+        : {
+            ...saved.value,
+            ...(action === 'start'
+              ? { mode: mode.value, theme: theme.value, question: question.value }
+              : {}),
+            turn: room.value?.turn,
+            target,
+            etag: action === 'read' ? room.value?.etag : undefined,
+          },
     );
     if (current !== generation) return;
     error.value = '';
@@ -217,13 +331,26 @@ async function send(action: Action, target?: string) {
     if ('unchanged' in result) return;
     if ('left' in result) return clearSeat();
     if (result.turn !== room.value?.turn) hide();
-    if (!room.value || room.value.turn !== result.turn || room.value.players.length !== result.players.length ||
-        room.value.players.some((p,i) => p.voted !== result.players[i].voted || p.id !== result.players[i].id)) {
+    if (
+      !room.value ||
+      room.value.turn !== result.turn ||
+      room.value.players.length !== result.players.length ||
+      room.value.players.some(
+        (p, i) => p.voted !== result.players[i].voted || p.id !== result.players[i].id,
+      )
+    ) {
       lastChange = Date.now();
     }
+    if (room.value?.code !== result.code) {
+      mode.value = 'classic';
+      selectTheme('');
+    }
+    if (result.phase !== 'waiting') question.value = 0;
     room.value = result;
     if (result.ticket !== saved.value?.ticket) {
       saved.value = { code: result.code, ticket: result.ticket };
+      seats.value = [saved.value, ...seats.value.filter((s) => s.code !== result.code)];
+      writeStorage(seatsKey, seats.value);
       writeStorage(key, saved.value);
     }
   } catch (e) {
@@ -231,7 +358,12 @@ async function send(action: Action, target?: string) {
     failures++;
     error.value = (e as Error).message;
     if (action !== 'read') uni.showToast({ title: error.value, icon: 'none' });
-    if (['房间不存在或已过期', '座位已失效'].includes(error.value)) clearSeat();
+    if (
+      action !== 'join' &&
+      action !== 'create' &&
+      ['房间不存在或已过期', '座位已失效'].includes(error.value)
+    )
+      clearSeat();
   } finally {
     if (current === generation) {
       pending.value = undefined;
@@ -243,6 +375,33 @@ async function send(action: Action, target?: string) {
 </script>
 <style scoped>
 @import './table.css';
+.modes {
+  margin-top: 12px;
+}
+.modes .small {
+  padding: 10px 4px;
+}
+.secret .card-word {
+  min-height: 36px;
+}
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.fallback {
+  background: #e8e1ff;
+  text-align: center;
+  line-height: 34px;
+}
+.disabled {
+  opacity: 0.6;
+}
+.line .field {
+  min-width: 0;
+  margin-top: 0;
+}
 .small {
   font-size: 14px;
   padding: 8px 14px;

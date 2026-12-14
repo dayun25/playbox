@@ -140,3 +140,17 @@ export function generateRandomWebProfile(exclude?: {
 export function nextPresetAvatarUri(currentUri?: string): string {
   return randomPresetAvatarUri(currentUri);
 }
+
+// Only send a preset identifier or an inline thumbnail. Device paths stay local.
+const presetUris = PRESET_AVATARS.map(({ emoji, bg }) => makeAvatarDataUri(emoji, bg));
+export function partyAvatar(uri: string) {
+  const index = presetUris.indexOf(uri);
+  if (index >= 0) return 'preset:' + index;
+  return uri.length <= 24000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri) ? uri : '';
+}
+
+export function avatarSource(value?: string) {
+  if (!value) return '';
+  if (value.startsWith('preset:')) return presetUris[Number(value.slice(7))] || '';
+  return partyAvatar(value) ? value : '';
+}

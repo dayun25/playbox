@@ -1,0 +1,284 @@
+<template>
+  <view class="wx-sheet-mask" @tap="emit('close')">
+    <view class="ink-box wx-sheet-card" @tap.stop>
+      <!-- #ifdef MP-WEIXIN -->
+      <view class="wx-sheet-head">
+        <text class="wx-sheet-title">获取微信头像和昵称</text>
+        <view class="wx-sheet-close" @tap="emit('close')">✕</view>
+      </view>
+      <text class="wx-sheet-desc"> 计分板和谁是卧底共用本机名片。保存后用于下次入座。 </text>
+
+      <view class="wx-sheet-row">
+        <text class="wx-row-label">头像</text>
+        <button class="wx-choose-avatar-btn" open-type="chooseAvatar" @chooseavatar="onAuthChooseAvatar">
+          <image v-if="authAvatar" class="wx-choose-avatar-img" :src="authAvatar" mode="aspectFill" />
+          <text v-else class="wx-choose-avatar-tip">点击选用微信头像</text>
+        </button>
+      </view>
+
+      <view class="wx-sheet-row">
+        <text class="wx-row-label">昵称</text>
+        <input
+          v-model="authNickname"
+          class="wx-nick-input"
+          type="nickname"
+          placeholder="点此弹出微信昵称一键填入"
+          :maxlength="12"
+          @blur="onAuthNicknameBlur"
+          @change="onAuthNicknameBlur"
+        />
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef MP-WEIXIN -->
+      <view class="wx-sheet-head">
+        <text class="wx-sheet-title">设置我的玩家名片</text>
+        <view class="wx-sheet-close" @tap="emit('close')">✕</view>
+      </view>
+      <text class="wx-sheet-desc">
+        计分板和谁是卧底共用本机名片。点击头像可换图，保存后用于下次入座。
+      </text>
+
+      <view class="wx-sheet-row">
+        <text class="wx-row-label">头像</text>
+        <view class="wx-choose-avatar-btn" @tap="onCycleAuthAvatar">
+          <image v-if="authAvatar" class="wx-choose-avatar-img" :src="authAvatar" mode="aspectFill" />
+          <text v-else class="wx-choose-avatar-tip">点此换一个萌趣头像</text>
+        </view>
+      </view>
+
+      <view class="wx-sheet-row">
+        <text class="wx-row-label">昵称</text>
+        <input
+          v-model="authNickname"
+          class="wx-nick-input"
+          type="text"
+          placeholder="输入你的昵称（如：大云）"
+          :maxlength="12"
+          @blur="onAuthNicknameBlur"
+          @confirm="onAuthNicknameBlur"
+        />
+        <view class="wx-reroll-chip" hover-class="ink-btn-hover" @tap="onRerollAuthProfile">
+          🎲 随机
+        </view>
+      </view>
+      <!-- #endif -->
+
+      <view class="wx-sheet-actions">
+        <view
+          class="ink-btn wx-btn-skip"
+          hover-class="ink-btn-hover"
+          @tap="emit(starting ? 'skip' : 'close')"
+        >
+          {{ !starting ? '取消' : '跳过直接开局' }}
+        </view>
+        <view
+          class="ink-btn ink-btn-primary wx-btn-ok"
+          hover-class="ink-btn-hover"
+          @tap="onConfirmWechatAuth"
+        >
+          {{ !starting ? '保存名片' : '确认并开局' }}
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useAppStore } from '@/shared/stores/app';
+import { triggerVibrate } from '@/shared/utils/audio';
+import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
+import { processWechatAvatar } from '@/shared/utils/wechatProfile';
+
+defineProps<{ starting?: boolean }>();
+const emit = defineEmits<{ (event: 'close' | 'skip' | 'saved'): void }>();
+const appStore = useAppStore();
+const authNickname = ref(appStore.nickname === '我' ? '' : appStore.nickname);
+const authAvatar = ref(appStore.avatarUrl);
+const busy = ref(false);
+
+async function onAuthChooseAvatar(e: { detail?: { avatarUrl?: string } }) {
+  const raw = e?.detail?.avatarUrl;
+  if (!raw) return;
+  busy.value = true;
+  const saved = await processWechatAvatar(raw).finally(() => {
+    busy.value = false;
+  });
+  if (saved) {
+    authAvatar.value = saved;
+  }
+}
+
+function onAuthNicknameBlur(e: { detail?: { value?: string } }) {
+  const val = (e?.detail?.value || '').trim();
+  if (val) {
+    authNickname.value = val;
+  }
+}
+
+function onConfirmWechatAuth() {
+  if (busy.value) return uni.showToast({ title: '头像处理中', icon: 'none' });
+  const nickname = authNickname.value.trim();
+  if (!nickname || nickname === '我')
+    return uni.showToast({ title: '请填写能区分玩家的昵称', icon: 'none' });
+  appStore.setProfile({ nickname, avatarUrl: authAvatar.value });
+  emit('saved');
+}
+
+function onCycleAuthAvatar() {
+  authAvatar.value = nextPresetAvatarUri(authAvatar.value);
+  triggerVibrate('tap', appStore.vibrateEnabled);
+}
+
+function onRerollAuthProfile() {
+  const next = generateRandomWebProfile({
+    nickname: authNickname.value,
+    avatarUrl: authAvatar.value,
+  });
+  authNickname.value = next.nickname;
+  authAvatar.value = next.avatarUrl;
+  triggerVibrate('tap', appStore.vibrateEnabled);
+}
+</script>
+<style scoped>
+.wx-sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background-color: rgba(26, 26, 46, 0.6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.wx-sheet-card {
+  width: 100%;
+  max-width: 540px;
+  box-sizing: border-box;
+  border-radius: 22px 22px 0 0;
+  background-color: #fffbf0;
+  padding: 20px 18px calc(env(safe-area-inset-bottom) + 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wx-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wx-sheet-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #1a1a2e;
+}
+
+.wx-sheet-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid #1a1a2e;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.wx-sheet-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5c5e74;
+  font-weight: 600;
+}
+
+.wx-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 2px solid #1a1a2e;
+  background-color: #ffffff;
+}
+
+.wx-row-label {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #1a1a2e;
+  width: 44px;
+  flex-shrink: 0;
+}
+
+.wx-choose-avatar-btn {
+  flex: 1;
+  height: 48px;
+  padding: 0 10px;
+  margin: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  line-height: 1;
+}
+
+.wx-choose-avatar-btn::after {
+  border: none;
+}
+
+.wx-choose-avatar-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #1a1a2e;
+}
+
+.wx-choose-avatar-tip {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f766e;
+}
+
+.wx-nick-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+  color: #1a1a2e;
+}
+
+.wx-reroll-chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #1a1a2e;
+  background-color: #ffd233;
+  font-size: 12px;
+  font-weight: 900;
+  color: #1a1a2e;
+  flex-shrink: 0;
+}
+
+.wx-sheet-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.wx-btn-skip {
+  flex: 1;
+  height: 44px;
+  font-size: 13.5px;
+}
+
+.wx-btn-ok {
+  flex: 1.4;
+  height: 44px;
+  font-size: 14.5px;
+}
+</style>

@@ -1,5 +1,5 @@
 -- ONLY for an existing installation of the original 01_security_upgrade.sql.
--- Additive and repeatable: no table writes, maintenance changes or legacy permission changes.
+-- Additive and repeatable: no row updates, maintenance changes or legacy permission changes.
 begin;
 set local lock_timeout='5s';
 do $$ begin
@@ -13,6 +13,11 @@ do $$ begin
    raise exception '原服务未启用，请先核对升级状态';
  end if;
 end $$;
+-- Undercover profile extension
+alter table playbox_private.rooms add column if not exists game_mode text not null default 'classic'
+  check (game_mode in ('classic','informed','blank'));
+alter table playbox_private.seats add column if not exists avatar text not null default '';
+
 -- Projection only. No dealing, scoring, membership changes or voting via the Data API.
 create or replace function playbox_private.snapshot(req jsonb) returns jsonb
 language plpgsql stable set search_path=pg_catalog,playbox_private,pg_temp as $$
@@ -26,11 +31,13 @@ begin
   -- Read the entire view in one snapshot. Polling does not lock the room.
   select jsonb_build_object(
     'code',c,'phase',g.phase,'turn',g.turn,'notice',g.notice,'winner',g.winner,
-    'me',caller.id,'ticket',caller.ticket,
+    'me',caller.id,'ticket',caller.ticket,'mode',g.game_mode,
+    'myRole',case when g.phase='playing' and g.game_mode='informed' then
+      case when caller.id=g.spy then 'spy' else 'civilian' end end,
     'word',case when caller.id=g.spy then g.odd_word else g.common_word end,
     'players',(
       select jsonb_agg(jsonb_build_object(
-        'id',p.id,'name',p.name,'host',p.host,'alive',p.alive,'voted',p.vote is not null,
+        'id',p.id,'name',p.name,'avatar',p.avatar,'host',p.host,'alive',p.alive,'voted',p.vote is not null,
         'word',case when g.phase='finished' then
           case when p.id=g.spy then g.odd_word else g.common_word end end,
         'spy',case when g.phase='finished' then p.id=g.spy end

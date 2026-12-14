@@ -19,13 +19,13 @@ end $$;
 ` +
   blocks.join('\n') +
   'commit;\n';
-// Owners who already ran the previous 01 need only the new projection and poll functions.
-const queryStart = blocks[0].indexOf('-- Projection only.');
+// Owners who already ran the previous 01 need the avatar column, projection and poll functions.
+const queryStart = blocks[0].indexOf('-- Undercover profile extension');
 const queryEnd = blocks[0].indexOf('do $$ declare tab text;', queryStart);
 if (queryStart < 0 || queryEnd <= queryStart) throw Error('Missing query functions');
 const bridge =
   `-- ONLY for an existing installation of the original 01_security_upgrade.sql.
--- Additive and repeatable: no table writes, maintenance changes or legacy permission changes.
+-- Additive and repeatable: no row updates, maintenance changes or legacy permission changes.
 begin;
 set local lock_timeout='5s';
 do $$ begin
@@ -45,6 +45,21 @@ end $$;
 notify pgrst,'reload schema';
 commit;
 `;
+const profilePath = 'docs/v2.1/06_party_profile.sql';
+const profileEnd = blocks[0].indexOf('-- Rate counters and daily aggregates', queryStart);
+if (profileEnd <= queryStart) throw Error('Missing snapshot boundary');
+const profile = `-- Existing Edge installations only. Apply before updating playbox.
+begin;
+set local lock_timeout='5s';
+do $$ begin
+ if to_regprocedure('playbox_private.snapshot(jsonb)') is null then
+   raise exception '请先检查现有 01 或 01B 的安装状态';
+ end if;
+end $$;
+` + blocks[0].slice(queryStart, profileEnd) + 'commit;\n';
+if (process.argv.includes('--check')) {
+  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 06');
+} else writeFileSync(profilePath, profile);
 const patch = 'docs/v2.1/01B_edge_bridge.sql';
 if (process.argv.includes('--check')) {
   if (readFileSync(patch, 'utf8').replace(/\r/g, '') !== bridge) throw Error('Rebuild 01B');
