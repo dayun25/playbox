@@ -57,7 +57,7 @@
       </view>
       <view v-if="room.phase === 'playing' && self.voted" class="ink-box panel mint">
         <view class="label">✓ 本轮已投票，无需重复投票</view>
-        <view class="copy">等待其余 {{ alive.length - votes }} 人投票</view>
+        <view class="copy">{{ stale ? '正在核对其他玩家的进度' : '等待其余 ' + (alive.length - votes) + ' 人投票' }}</view>
       </view>
       <view class="ink-box panel hero">
         <view class="line">
@@ -70,7 +70,7 @@
         <view v-if="room.phase === 'waiting'" class="copy"
           >等待加入 · {{ room.players.length }} / 12 人</view
         >
-        <view v-else-if="!room.winner && !awaitingResultAck" class="copy">剩余 {{ alive.length }} 人 · {{ votes }} 人已投票</view>
+        <view v-else-if="!room.winner && !awaitingResultAck" class="copy">剩余 {{ alive.length }} 人 · {{ stale ? '核对中' : votes + ' 人已投票' }}</view>
         <view class="label lineup">
           {{ room.phase === 'waiting' ? '每局 1 名卧底，其余为平民' : '本局 1 名卧底 · ' + (room.players.length - 1) + ' 名平民' }}
         </view>
@@ -128,8 +128,16 @@
       <view class="ink-box panel">
         <view class="line"
           ><view class="label grow">{{ room.winner ? '身份揭晓' : '玩家名单' }}</view
-          ><view class="link" @tap="send('read')">刷新</view></view
+          ><view class="link" @tap="refreshRoom">刷新</view></view
         >
+        <view v-if="room.phase === 'playing'" class="sync-note" :class="{ warn: stale }" aria-live="polite">
+          <view>房间 {{ room.code }} · 进度 #{{ room.turn }} · 我是 {{ selfNumber }} 号</view>
+          <view v-if="checkingVote">正在向服务器核对你的票，请勿重复投票</view>
+          <view v-else-if="stale">同步延迟，正在重连 · 点刷新重新核对</view>
+          <view v-else-if="pending === 'vote'">正在提交，等待服务器确认</view>
+          <view v-else-if="refreshing">正在核对全部座位…</view>
+          <view v-else>最近同步 {{ syncedAt }} · 已投 {{ votes }}/{{ alive.length }}</view>
+        </view>
         <view v-for="(p, i) in room.players" :key="p.id" class="line seat">
           <image
             v-if="avatarSource(p.avatar)"
@@ -153,6 +161,7 @@
           >
           <block v-else-if="room.phase === 'playing'">
             <view v-if="!p.alive" class="badge out">× 出局</view>
+            <view v-else-if="stale || (p.id === room.me && (checkingVote || pending === 'vote'))" class="badge syncing">… 待同步</view>
             <view v-else-if="!awaitingResultAck && p.voted" class="badge voted">✓ 已投</view>
             <view v-else-if="!awaitingResultAck" class="badge unvoted">○ 未投</view>
             <view
@@ -232,13 +241,18 @@ import { shareTextNative } from '@/shared/utils/platform';
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
-import { requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
+import { isOlderSnapshot, requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
 import { splitVoteNotice, voteResultText } from './voteResult';
 const key = 'party_undercover_v1';
 const saved = ref(readStorage<Session | null>(key, null));
 const seatsKey = 'party_seats_v1';
 const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
+const selfNumber = computed(() => (room.value?.players.findIndex(p => p.id === room.value?.me) ?? -1) + 1);
+const stale = ref(false);
+const checkingVote = ref(false);
+const refreshing = ref(false);
+const syncedAt = ref('');
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
 const votes = computed(() => alive.value.filter((p) => p.voted).length);
 const roleKey = 'party_show_eliminated_role_v1';
@@ -269,7 +283,8 @@ const awaitingResultAck = computed(() =>
   !self.value.voted && acknowledgedTurn.value !== room.value.turn,
 );
 const canVote = computed(() =>
-  room.value?.phase === 'playing' && self.value?.alive && !self.value.voted && !awaitingResultAck.value,
+  room.value?.phase === 'playing' && self.value?.alive && !self.value.voted && !awaitingResultAck.value &&
+    !stale.value && !checkingVote.value,
 );
 const { visible, toggle, hide } = usePrivateCard();
 const app = useAppStore();
@@ -307,9 +322,19 @@ let polling: ReturnType<typeof setTimeout> | undefined;
 let active = false;
 let lastChange = Date.now();
 let failures = 0;
+let lastFullRead = 0;
+let staleTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshRoom() {
+  if (!active || !saved.value || refreshing.value || (pending.value && pending.value !== 'read')) return;
+  void send('read', undefined, true);
+}
+// #ifdef H5
+window.addEventListener('online', refreshRoom);
+// #endif
 function stop() {
   active = false;
   clearTimeout(polling);
+  clearTimeout(staleTimer);
   hide();
 }
 function schedule() {
@@ -319,10 +344,14 @@ function schedule() {
   const voting = playing && room.value.players.some((p) => p.voted);
   const idle = room.value.phase === 'finished' ? 300000 : voting ? 0 : Date.now() - lastChange;
   const delay = pollDelay(idle, failures);
-  polling = setTimeout(() => void send('read'), playing && !failures ? Math.min(delay, 6000) : delay);
+  const interval = !playing ? delay : failures ? Math.min(8000, 1500 * failures) : voting ? 1500 : 3000;
+  polling = setTimeout(() => void send('read'), interval);
 }
 onHide(stop);
 onUnload(() => {
+  // #ifdef H5
+  window.removeEventListener('online', refreshRoom);
+  // #endif
   stop();
   // Keep the seat returned by an in-flight create/join even if the user navigates back.
   if (pending.value === 'read') generation++;
@@ -335,13 +364,17 @@ onShow(() => {
     room.value = undefined;
     saved.value = current;
   }
-  if (saved.value) void send('read');
+  if (room.value?.phase === 'playing') stale.value = true;
+  if (pending.value === 'read') refreshing.value = false;
+  refreshRoom();
 });
 function clearSeat() {
   const seat = saved.value;
   if (!seat) return;
   hide();
   saved.value = null;
+  checkingVote.value = false;
+  stale.value = false;
   room.value = undefined;
   const remaining = readStorage<Session[]>(seatsKey, []).filter(s => s.ticket !== seat.ticket);
   writeStorage(seatsKey, remaining);
@@ -393,14 +426,16 @@ function confirmAction(action: 'vote' | 'kick' | 'reset' | 'close' | 'leave', p?
     title,
     content: action === 'vote' ? '本轮不能改票。' : '确认后立即生效。',
     success: (r) => {
-      if (r.confirm && turn === room.value?.turn) void send(action, p?.id);
+      if (r.confirm && turn === room.value?.turn && (action !== 'vote' || canVote.value)) void send(action, p?.id);
     },
   });
 }
-async function send(action: Action, target?: string) {
+async function send(action: Action, target?: string, force = false) {
   // A write supersedes an in-flight poll. Its late response must not undo the new state.
-  if (pending.value && (action === 'read' || pending.value !== 'read')) return;
+  if (pending.value && ((action === 'read' && !force) || pending.value !== 'read')) return;
   clearTimeout(polling);
+  refreshing.value = force;
+  let verifyVote = false;
   pending.value = action;
   voteTarget.value = target;
   const current = ++generation;
@@ -416,14 +451,28 @@ async function send(action: Action, target?: string) {
               : {}),
             turn: room.value?.turn,
             target,
-            etag: action === 'read' ? room.value?.etag : undefined,
+            etag: action === 'read' && !force && !stale.value && !checkingVote.value &&
+              Date.now() - lastFullRead < 20000 ? room.value?.etag : undefined,
           },
     );
     if (current !== generation) return;
+    if ('left' in result) return clearSeat();
+    if (!('unchanged' in result) && room.value && isOlderSnapshot(room.value, result))
+      throw new Error('房间进度不一致，正在重新核对');
     error.value = '';
     failures = 0;
+    stale.value = false;
+    syncedAt.value = new Date().toTimeString().slice(0, 8);
+    clearTimeout(staleTimer);
+    if (active && ('unchanged' in result ? room.value : result)?.phase === 'playing')
+      staleTimer = setTimeout(() => { stale.value = true; }, 8500);
     if ('unchanged' in result) return;
-    if ('left' in result) return clearSeat();
+    lastFullRead = Date.now();
+    if (checkingVote.value) {
+      checkingVote.value = false;
+      if (result.turn === room.value?.turn && !result.players.find(p => p.id === result.me)?.voted)
+        uni.showToast({ title: '服务器尚未收到你的票，请重新投票', icon: 'none', duration: 3500 });
+    }
     if (room.value?.code !== result.code || (result.phase === 'waiting' && room.value.phase !== 'waiting')) {
       observed.value = [];
       revealVotes.value = false;
@@ -463,7 +512,11 @@ async function send(action: Action, target?: string) {
     if (current !== generation) return;
     failures++;
     error.value = (e as Error).message;
-    if (action !== 'read') uni.showToast({ title: error.value, icon: 'none' });
+    if (action === 'read' || action === 'vote') stale.value = true;
+    if (action === 'vote') {
+      checkingVote.value = true;
+      verifyVote = true;
+    } else if (action !== 'read') uni.showToast({ title: error.value, icon: 'none' });
     if (
       action !== 'join' &&
       action !== 'create' &&
@@ -473,8 +526,10 @@ async function send(action: Action, target?: string) {
   } finally {
     if (current === generation) {
       pending.value = undefined;
+      refreshing.value = false;
       voteTarget.value = undefined;
-      schedule();
+      if (verifyVote && active && saved.value) refreshRoom();
+      else schedule();
     }
   }
 }
@@ -566,6 +621,8 @@ async function send(action: Action, target?: string) {
   white-space: nowrap;
 }
 .voted { color: #075039; background: #a6f2cd; }
+.syncing { color: #474086; background: #e8e1ff; }
+.sync-note { font-size: 13px; line-height: 1.7; font-weight: 700; margin-bottom: 10px; }
 .unvoted { color: #734400; background: #ffea96; }
 .out { color: #474759; background: #dedee5; }
 .seat .small { padding: 8px 10px; flex-shrink: 0; }

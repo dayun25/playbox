@@ -35,6 +35,14 @@ export interface Room extends Session {
   notice: string;
   winner: string | null;
 }
+// Within one turn votes are immutable. A reset or a completed ballot increments turn.
+export function isOlderSnapshot(current: Room, next: Room) {
+  if (current.code !== next.code || current.me !== next.me) return false;
+  if (current.turn !== next.turn) return next.turn < current.turn;
+  return current.phase === 'playing' && current.players.some(
+    p => p.voted && !next.players.some(other => other.id === p.id && other.voted),
+  );
+}
 export type Action =
   'create' | 'join' | 'read' | 'kick' | 'leave' | 'close' | 'start' | 'vote' | 'reset';
 export function requestRoom(

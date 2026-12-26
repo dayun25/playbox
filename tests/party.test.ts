@@ -1,11 +1,21 @@
 import { themes, questionsPerTheme, questionGroups } from '@/packages/party/topics';
 import { voteResultText } from '@/packages/party/voteResult';
+import { isOlderSnapshot, type Room } from '@/packages/party/room';
 import { decks } from '../supabase/functions/playbox/decks';
 import { describe, expect, it } from 'vitest';
 import { stories, soupThemes, storyIds, restoreOrder } from '@/packages/party/stories';
 import { avatarSource, makeAvatarDataUri, partyAvatar, PRESET_AVATARS } from '@/shared/utils/avatars';
 
 describe('聚会工具', () => {
+  it('同一轮已确认的票不能被旧状态撤销，新一轮允许清票', () => {
+    const current = { code: '123456', me: 'a', turn: 3, phase: 'playing',
+      players: [{ id: 'a', voted: false }, { id: 'b', voted: true }] } as Room;
+    const missing = { ...current, players: current.players.map(p => ({ ...p, voted: !p.voted })) };
+    expect(isOlderSnapshot(current, missing)).toBe(true);
+    expect(isOlderSnapshot(current, { ...current, turn: 2 })).toBe(true);
+    expect(isOlderSnapshot(current, { ...missing, turn: 4 })).toBe(false);
+    expect(isOlderSnapshot(current, { ...current, players: [...current.players].reverse() })).toBe(false);
+  });
   it('按本机设置显示出局身份，平票不提示身份', () => {
     const notice = '小明 出局';
     expect(voteResultText(notice, null, true)).toBe('小明 出局（平民）');
