@@ -49,12 +49,14 @@ export async function finish(
   code: string,
   ticket: string,
   writes: Promise<unknown>[] = [],
+  cached?: { rosterTag: string; baseTurn: number },
 ) {
   const left = op === 'leave' || op === 'close';
   const req = {
     action: service === 'score' ? 'sync' : 'read',
     code,
     ticket,
+    ...cached,
     ...(service === 'score' && op !== 'join' ? { skipEvents: true } : {}),
   };
   const view = left

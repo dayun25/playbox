@@ -45,8 +45,8 @@ end $$;
 notify pgrst,'reload schema';
 commit;
 `;
-// Keep earlier migrations intact. This snapshot includes both 06 and 07.
-const profilePath = 'docs/v2.1/08_multiple_spies.sql';
+// Keep earlier migrations intact. The current snapshot includes 06 through 08.
+const profilePath = 'docs/v2.1/09_room_sync.sql';
 const profileEnd = blocks[0].indexOf('-- Rate counters and daily aggregates', queryStart);
 if (profileEnd <= queryStart) throw Error('Missing snapshot boundary');
 const profile = `-- Existing Edge installations only. Apply before updating playbox.
@@ -59,7 +59,7 @@ do $$ begin
 end $$;
 ` + blocks[0].slice(queryStart, profileEnd) + 'commit;\n';
 if (process.argv.includes('--check')) {
-  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 08');
+  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 09');
 } else writeFileSync(profilePath, profile);
 const patch = 'docs/v2.1/01B_edge_bridge.sql';
 if (process.argv.includes('--check')) {

@@ -62,10 +62,14 @@
       <view class="ink-box panel hero">
         <view class="line">
           <view class="grow">
-            <view class="label">房间码 · {{ self.name }}{{ self.host ? '（房主）' : '' }}</view>
+            <view class="label">房间码</view>
             <view class="title tabular-nums">{{ room.code }}</view>
           </view>
           <view class="ink-btn small" @tap="copyCode">复制码</view>
+        </view>
+        <view class="line">
+          <view class="grow label">{{ self.name }}{{ self.host ? '（房主）' : '' }}</view>
+          <view v-if="room.rosterTag" class="link" @tap="rename">{{ pending === 'profile' ? '保存中…' : '改名' }}</view>
         </view>
         <view v-if="room.phase === 'waiting'" class="copy"
           >等待加入 · {{ room.players.length }} / 12 人</view
@@ -136,7 +140,7 @@
           <view v-else-if="stale">同步延迟，正在重连 · 点刷新重新核对</view>
           <view v-else-if="pending === 'vote'">正在提交，等待服务器确认</view>
           <view v-else-if="refreshing">正在核对全部座位…</view>
-          <view v-else>最近同步 {{ syncedAt }} · 已投 {{ votes }}/{{ alive.length }}</view>
+          <view v-else>{{ live ? '实时同步' : '定时同步' }} {{ syncedAt }} · 已投 {{ votes }}/{{ alive.length }}</view>
         </view>
         <view v-for="(p, i) in room.players" :key="p.id" class="line seat">
           <image
@@ -160,7 +164,7 @@
             >移出</view
           >
           <block v-else-if="room.phase === 'playing'">
-            <view v-if="!p.alive" class="badge out">× 出局</view>
+            <view v-if="!p.alive" class="badge out">{{ eliminatedLabel(p, room, showRole) }}</view>
             <view v-else-if="stale || (p.id === room.me && (checkingVote || pending === 'vote'))" class="badge syncing">… 待同步</view>
             <view v-else-if="!awaitingResultAck && p.voted" class="badge voted">✓ 已投</view>
             <view v-else-if="!awaitingResultAck" class="badge unvoted">○ 未投</view>
@@ -247,16 +251,19 @@ import { themes, questionsPerTheme } from './topics';
 import ThemePicker from './ThemePicker.vue';
 import QuestionPicker from './QuestionPicker.vue';
 import { pollDelay } from '@/shared/utils/rpc';
+import { subscribeSignal } from '@/shared/utils/roomSignal';
+import { getMemfireConfig } from '@/shared/utils/memfireConfig';
+import { roomStorageKey } from '@/shared/utils/cloudConfig';
 import { ref, computed } from 'vue';
 import { shareTextNative } from '@/shared/utils/platform';
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
-import { isOlderSnapshot, requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
+import { eliminatedLabel, isOlderSnapshot, requestRoom, roomCheckInterval, type GameMode, type Room, type Session, type Seat, type Action } from './room';
 import { splitVoteNotice, voteResultText } from './voteResult';
-const key = 'party_undercover_v1';
+const key = roomStorageKey('party_undercover_v1');
 const saved = ref(readStorage<Session | null>(key, null));
-const seatsKey = 'party_seats_v1';
+const seatsKey = roomStorageKey('party_seats_v1');
 const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
 const selfNumber = computed(() => (room.value?.players.findIndex(p => p.id === room.value?.me) ?? -1) + 1);
@@ -354,8 +361,40 @@ let polling: ReturnType<typeof setTimeout> | undefined;
 let active = false;
 let lastChange = Date.now();
 let failures = 0;
-let lastFullRead = 0;
+const live = ref(false);
+let disconnect: (() => void) | undefined;
+let subscribed = '';
+let dirty = false;
+let reconcile = false;
+let lastSignalRead = 0;
 let staleTimer: ReturnType<typeof setTimeout> | undefined;
+function disconnectRoom() {
+  disconnect?.();
+  disconnect = undefined;
+  subscribed = '';
+  live.value = dirty = reconcile = false;
+}
+function connectRoom(signal?: string) {
+  if (!active || !signal || signal === subscribed) return;
+  disconnectRoom();
+  subscribed = signal;
+  let connectedOnce = false;
+  disconnect = subscribeSignal(getMemfireConfig(), { party: signal }, () => {
+    if (dirty) return;
+    dirty = true;
+    if (!pending.value) schedule();
+  }, online => {
+    live.value = online;
+    if (online) {
+      // A reconnect may have missed a whole round, including a reset.
+      reconcile = connectedOnce;
+      connectedOnce = true;
+    } else {
+      dirty = true;
+      if (!pending.value) schedule();
+    }
+  });
+}
 function refreshRoom() {
   if (!active || !saved.value || refreshing.value || (pending.value && pending.value !== 'read')) return;
   void send('read', undefined, true);
@@ -365,6 +404,7 @@ window.addEventListener('online', refreshRoom);
 // #endif
 function stop() {
   active = false;
+  disconnectRoom();
   clearTimeout(polling);
   clearTimeout(staleTimer);
   hide();
@@ -376,8 +416,14 @@ function schedule() {
   const voting = playing && room.value.players.some((p) => p.voted);
   const idle = room.value.phase === 'finished' ? 300000 : voting ? 0 : Date.now() - lastChange;
   const delay = pollDelay(idle, failures);
-  const interval = !playing ? delay : failures ? Math.min(8000, 1500 * failures) : voting ? 1500 : 3000;
-  polling = setTimeout(() => void send('read'), interval);
+  const fallback = !playing ? Math.min(delay, 6000) : failures ? Math.min(8000, 1500 * failures) : voting ? 1500 : 3000;
+  const interval = failures ? fallback : dirty
+    ? Math.max(100, lastSignalRead + 500 - Date.now())
+    : live.value ? roomCheckInterval(room.value.phase) : fallback;
+  polling = setTimeout(() => {
+    if (dirty) lastSignalRead = Date.now();
+    void send('read', undefined, reconcile);
+  }, interval);
 }
 onHide(stop);
 onUnload(() => {
@@ -403,6 +449,8 @@ onShow(() => {
 function clearSeat() {
   const seat = saved.value;
   if (!seat) return;
+  disconnectRoom();
+  clearTimeout(staleTimer);
   hide();
   saved.value = null;
   checkingVote.value = false;
@@ -442,6 +490,24 @@ function inviteFriends() {
   });
 }
 // #endif
+function rename() {
+  if (!self.value || (pending.value && pending.value !== 'read')) return;
+  const seat = self.value.id;
+  uni.showModal({
+    title: '修改本房间昵称',
+    editable: true,
+    content: self.value.name,
+    placeholderText: '请输入 1～12 字昵称',
+    confirmText: '保存',
+    success: (r) => {
+      if (!r.confirm || self.value?.id !== seat) return;
+      const name = r.content?.trim();
+      if (!name || Array.from(name).length > 12)
+        return uni.showToast({ title: '请输入 1～12 字昵称', icon: 'none' });
+      if (name !== self.value.name) void send('profile', undefined, false, name);
+    },
+  });
+}
 function copyCode() {
   if (room.value) uni.setClipboardData({ data: room.value.code });
 }
@@ -463,10 +529,11 @@ function confirmAction(action: 'vote' | 'kick' | 'reset' | 'close' | 'leave', p?
     },
   });
 }
-async function send(action: Action, target?: string, force = false) {
+async function send(action: Action, target?: string, force = false, name?: string) {
   // A write supersedes an in-flight poll. Its late response must not undo the new state.
   if (pending.value && ((action === 'read' && !force) || pending.value !== 'read')) return;
   clearTimeout(polling);
+  if (action === 'read') dirty = reconcile = false;
   refreshing.value = force;
   let verifyVote = false;
   pending.value = action;
@@ -479,15 +546,16 @@ async function send(action: Action, target?: string, force = false) {
         ? { name: app.nickname.trim(), avatar: partyAvatar(app.avatarUrl), code: code.value }
         : {
             ...saved.value,
+            name,
             ...(action === 'start'
               ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value,
                   spyCount: manualCount.value ?? 'auto' }
               : {}),
             turn: room.value?.turn,
             target,
-            etag: action === 'read' && !force && !stale.value && !checkingVote.value &&
-              Date.now() - lastFullRead < 20000 ? room.value?.etag : undefined,
+            etag: action === 'read' && !force && !stale.value && !checkingVote.value ? room.value?.etag : undefined,
           },
+      !force && !stale.value && !checkingVote.value ? room.value : undefined,
     );
     if (current !== generation) return;
     if ('left' in result) return clearSeat();
@@ -498,10 +566,11 @@ async function send(action: Action, target?: string, force = false) {
     stale.value = false;
     syncedAt.value = new Date().toTimeString().slice(0, 8);
     clearTimeout(staleTimer);
-    if (active && ('unchanged' in result ? room.value : result)?.phase === 'playing')
+    const snapshot = 'unchanged' in result ? room.value : result;
+    connectRoom(snapshot?.signal);
+    if (active && snapshot?.phase === 'playing')
       staleTimer = setTimeout(() => { stale.value = true; }, 8500);
     if ('unchanged' in result) return;
-    lastFullRead = Date.now();
     if (checkingVote.value) {
       checkingVote.value = false;
       if (result.turn === room.value?.turn && !result.players.find(p => p.id === result.me)?.voted)

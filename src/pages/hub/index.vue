@@ -264,6 +264,7 @@ import { testMemfireConnection } from '@/packages/scoreboard/sync/memfire';
 import { testUniCloudEndpoint } from '@/packages/scoreboard/sync/unicloud';
 import { testWxCloudConnection } from '@/packages/scoreboard/sync/wxcloud';
 import type { ScoreSession } from '@/packages/scoreboard/types';
+import { scorebooksKey, activeScorebookKey } from '@/packages/scoreboard/scorebooks';
 
 const POLL_PRESETS = [
   { sec: 12, label: '12秒·推荐' },
@@ -363,9 +364,9 @@ function openDiagnostics() {
 }
 
 function refreshState() {
-  const sessions = readStorage<ScoreSession[]>('playbox_score_sessions_v1', []);
+  const sessions = readStorage<ScoreSession[]>(scorebooksKey, []);
   if (Array.isArray(sessions) && sessions.length > 0) {
-    const activeId = readStorage<string | null>('playbox_score_active_id_v1', null);
+    const activeId = readStorage<string | null>(activeScorebookKey, null);
     latestSession.value = sessions.find(s => s?.id && s.id === activeId && Array.isArray(s.players) && Array.isArray(s.events)) || null;
   } else {
     latestSession.value = null;

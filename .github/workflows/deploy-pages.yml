@@ -52,9 +52,12 @@ jobs:
       - name: Install dependencies & build H5 online preview
         env:
           VITE_CLOUD_PROVIDER: memfire
-          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ vars.WEB_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.WEB_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_FUNCTION_REGION: ap-northeast-1
         run: |
+          test "$VITE_SUPABASE_URL" = "https://pwsfzabmeaqdjbqapmri.supabase.co"
+          [[ "$VITE_SUPABASE_ANON_KEY" == sb_publishable_* ]]
           pnpm install --frozen-lockfile
           pnpm build:h5
           node scripts/check-public-build.mjs h5

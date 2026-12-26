@@ -99,6 +99,14 @@ await stage('07_vote_history');
 await db.exec('alter table playbox_private.rooms drop column extra_spies');
 await stage('08_multiple_spies');
 await stage('08_multiple_spies');
+await db.exec(`
+ create schema realtime;
+ create table realtime.notifications(payload jsonb, event text, topic text, private boolean);
+ create function realtime.send(jsonb,text,text,boolean) returns void language sql as
+ 'insert into realtime.notifications values ($1,$2,$3,$4)';
+`);
+await stage('09_room_sync');
+await stage('09_room_sync');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -145,6 +153,8 @@ const meta = {
 };
 const host = await call('create', { code, meta });
 assert.ok(host.host, JSON.stringify(host));
+assert.ok(host.playersTag);
+assert.equal((await call('sync', { code, ticket: host.ticket, playersTag: host.playersTag })).meta.players, null);
 const member = await call('join', { code });
 assert.equal(member.host, false);
 assert.ok((await call('meta', { code, meta, ticket: member.ticket })).error);
@@ -212,6 +222,16 @@ assert.match((await party('join', { code: uc.code, name: '甲', avatar: 'https:/
 const roster = [uc];
 for (const name of ['乙', '丙', '丁']) roster.push(await party('join', { code: uc.code, name }));
 const card = (p, turn = 0) => ({ ticket: p.ticket, code: uc.code, turn });
+assert.ok(uc.signal && uc.rosterTag);
+const rename = (p, name, turn = 0) => party('profile', { ...card(p, turn), name, target: uc.me });
+for (const invalid of ['  ', '字'.repeat(13), ' 房主 '])
+  assert.match((await rename(roster[1], invalid)).error, /昵称/);
+assert.ok((await rename({ticket: crypto.randomUUID()}, '无效')).error);
+const renamed = await rename(roster[1], ' 小乙 ');
+assert.equal(renamed.me, roster[1].me);
+assert.equal(renamed.ticket, roster[1].ticket);
+assert.equal(renamed.players.find(p => p.id === uc.me).name, '房主');
+assert.equal((await party('read', card(uc))).players.find(p => p.id === renamed.me).name, '小乙');
 assert.ok((await party('start', card(roster[1]))).error);
 assert.equal(uc.players[0].avatar, 'preset:12');
 for (const spyCount of [0, 2, -1, 1.2, '1'])
@@ -222,6 +242,12 @@ assert.ok((await party('start', { ...card(uc), theme: '生活百货', question: 
 assert.equal((await party('start', { ...card(uc), theme: '生活百货', question: 100 })).phase, 'playing');
 const readAll = async () => Promise.all(roster.map((p) => party('read', card(p))));
 const round = await readAll();
+const cached = { ...card(uc), rosterTag: round[0].rosterTag, baseTurn: round[0].turn };
+const withoutImages = await party('read', { ...cached, baseTurn: 0 });
+assert.equal(withoutImages.cachedAvatars, true);
+assert.ok(withoutImages.players.every(p => !('avatar' in p)));
+assert.equal(withoutImages.etag, round[0].etag);
+assert.equal((await party('read', { ...cached, rosterTag: 'expired' })).players[0].avatar, 'preset:12');
 assert.ok(round.every(p => p.mode === 'classic' && p.myRole === null));
 assert.deepEqual(new Set(round.map(p => p.word)), new Set(['投影仪', '电视机']));
 assert.ok(round.every(p => p.players.find(s => s.id === uc.me).avatar === 'preset:12'));
@@ -233,12 +259,26 @@ const spy = round.find((p) => round.filter((x) => x.word === p.word).length === 
 assert.ok(spy);
 for (let i = 0; i < 4; i++) {
   const vote = { ...card(round[i], 1), target: round[(i + 1) % 4].me, revealVotes: true };
-  const reply = await party('vote', vote);
+  const ack = await party('vote', i === 0 ? { ...vote, rosterTag: cached.rosterTag } : vote);
+  if (i === 0) {
+    assert.deepEqual(ack.votedIds, [uc.me]);
+    assert.deepEqual(Object.keys(ack).sort(), ['etag','rosterTag','turn','votedIds']);
+    assert.deepEqual(await party('read', cached), ack);
+    assert.deepEqual(await party('read', { ...cached, etag: ack.etag }), { unchanged: true });
+  }
+  const reply = i === 0 ? await party('read', card(uc)) : ack;
   assert.equal(reply.revealVotes, false);
   assert.equal(reply.voteHistory.length, i === 3 ? 1 : 0);
   if (i === 0)
     assert.equal((await party('read', { ...card(uc), etag: round[0].etag })).players[0].voted, true);
   if (i === 0) assert.ok((await party('vote', vote)).error);
+  if (i === 1) {
+    const updated = await rename(roster[1], '乙同学', 1);
+    assert.equal(updated.word, round[1].word);
+    assert.ok(updated.players.some(p => p.id === updated.me && p.name === '乙同学' && p.voted));
+    assert.notEqual(updated.rosterTag, cached.rosterTag);
+    assert.ok((await party('read', cached)).players);
+  }
   if (i < 3) assert.equal(reply.notice, '');
   else {
     assert.match(reply.notice, /平局/);
@@ -330,6 +370,8 @@ assert.ok(six.every(p => p.spyCount === 2 && !p.spies && p.players.every(s => s.
 const partial = await eliminate(six, agents[0], 12);
 assert.equal(partial.winner, null);
 assert.equal(partial.voteHistory[0].victimRole, '卧底');
+assert.equal(partial.players.find(p => p.id === agents[0].me).eliminatedRole, '卧底');
+assert.ok(partial.players.filter(p => p.alive).every(p => !p.eliminatedRole && p.spy === null));
 const won = await eliminate(six, agents[1], 13);
 assert.equal(won.winner, '平民');
 assert.equal(won.players.filter(p => p.spy).length, 2);
@@ -340,12 +382,18 @@ const nine = await readAll();
 assert.equal(nine.filter(p => p.word === null).length, 3);
 for (let i = 0; i < 3; i++) {
   const step = await eliminate(nine, nine.find(p => p.word !== null), 16 + i);
+  assert.ok(step.players.filter(p => !p.alive).every(p => p.eliminatedRole === '平民'));
   assert.equal(step.winner, i === 2 ? '卧底' : null);
 }
 await party('reset', card(uc, 19));
 await party('kick', { ...card(uc, 20), target: round[1].me });
 assert.ok((await party('read', card(round[1]))).error);
 assert.ok((await party('close', card(uc, 20))).left);
+await db.exec('reset role');
+const hints = (await db.query('select * from realtime.notifications where topic=$1',['party_'+uc.signal])).rows;
+assert.ok(hints.length > 15);
+assert.ok(hints.every(h => h.event === 'changed' && !h.private && JSON.stringify(h.payload) === '{}'));
+await db.exec('set role anon');
 assert.equal((await handler(new Request('https://example.invalid', { method: 'POST' }))).status, 401);
 assert.equal((await handler(new Request('https://example.invalid', { method: 'OPTIONS' }))).status, 204);
 assert.equal(

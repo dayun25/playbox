@@ -1,3 +1,5 @@
+import { subscribeSignal } from '@/shared/utils/roomSignal';
+export { toRealtimeWsUrl } from '@/shared/utils/roomSignal';
 import { generateRoomCode, normalizeRoomCode, getOrCreateClientId } from '@/shared/utils/id';
 import {
   getMemfireConfig,
@@ -16,6 +18,7 @@ interface Access {
   signal: string;
 }
 interface Page extends Access {
+  playersTag?: string;
   meta: CloudRoomMeta;
   events: ScoreEvent[];
   cursor: number;
@@ -56,14 +59,6 @@ function compactMeta(
     }),
   };
 }
-export function toRealtimeWsUrl(url: string, anonKey: string) {
-  return (
-    url.replace(/^https:\/\//i, 'wss://') +
-    '/realtime/v1/websocket?apikey=' +
-    encodeURIComponent(anonKey) +
-    '&vsn=1.0.0'
-  );
-}
 export async function testMemfireConnection(rawUrl: string, rawAnonKey: string) {
   try {
     const res = await rpc<{ ok: boolean }>(
@@ -77,93 +72,9 @@ export async function testMemfireConnection(rawUrl: string, rawAnonKey: string) 
   }
 }
 
-// Realtime carries only an opaque notification. Always fetch the actual change over authenticated RPC.
-function listen(
-  cfg: MemfireConfig,
-  signal: string,
-  changed: () => void,
-  status: (online: boolean) => void,
-) {
-  let socket: UniApp.SocketTask | undefined;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let closed = false,
-    attempts = 0,
-    seq = 1;
-  function stop() {
-    clearInterval(heartbeat);
-    const prev = socket;
-    socket = undefined;
-    try {
-      prev?.close({});
-    } catch {}
-  }
-  function lost() {
-    if (closed) return;
-    stop();
-    status(false);
-    clearTimeout(retry);
-    retry = setTimeout(connect, pollDelay(0, ++attempts));
-  }
-  function connect() {
-    if (closed || !uni.connectSocket) return;
-    try {
-      const s = uni.connectSocket({ url: toRealtimeWsUrl(cfg.url, cfg.anonKey), complete() {} });
-      socket = s;
-      const send = (topic: string, event: string, payload: unknown) =>
-        s.send({
-          data: JSON.stringify({ topic, event, payload, ref: String(seq++) }),
-          fail: () => {
-            if (socket === s) lost();
-          },
-        });
-      s.onOpen(() => {
-        if (socket !== s) return;
-        send('realtime:signals_' + signal, 'phx_join', {
-          config: {
-            postgres_changes: [
-              {
-                event: 'UPDATE',
-                schema: 'public',
-                table: 'playbox_signals',
-                filter: 'signal=eq.' + signal,
-              },
-            ],
-          },
-        });
-        if (socket === s) heartbeat = setInterval(() => send('phoenix', 'heartbeat', {}), 25000);
-      });
-      s.onMessage(({ data }) => {
-        if (socket !== s || typeof data !== 'string') return;
-        try {
-          const f = JSON.parse(data);
-          if (f.event === 'postgres_changes' && f.payload?.data?.record?.signal === signal) changed();
-          if (f.event === 'system' && f.payload?.status === 'ok') {
-            attempts = 0;
-            status(true);
-            changed();
-          }
-          if (f.event === 'phx_error' || f.payload?.status === 'error') lost();
-        } catch {}
-      });
-      s.onClose(() => {
-        if (socket === s) lost();
-      });
-      s.onError(() => {
-        if (socket === s) lost();
-      });
-    } catch {
-      lost();
-    }
-  }
-  connect();
-  return () => {
-    closed = true;
-    clearTimeout(retry);
-    stop();
-  };
-}
 export function createMemfireAdapter(): RoomSyncAdapter {
+  // Keep one immutable copy in memory. Never resolve a cache hit against another room.
+  let roster: { key: string; tag: string; players: CloudRoomMeta['players'] } | undefined;
   let manual: (() => Promise<void>) | undefined, activity: (() => void) | undefined;
   const joining = new Map<string, Promise<Page>>();
   let initial: { key: string; cursor: number; version: number; signal: string } | undefined;
@@ -173,13 +84,29 @@ export function createMemfireAdapter(): RoomSyncAdapter {
     action: string,
     params: Record<string, unknown> = {},
   ) {
+    const roomKey = key(cfg.url, code);
+    const cached = action === 'sync' && roster?.key === roomKey ? roster : undefined;
     const p = await rpc<Page>(cfg, 'score', {
       action,
       code,
       ticket: access(cfg, code)?.ticket,
+      ...(cached ? { playersTag: cached.tag } : {}),
       ...params,
     });
-    if (!p.unchanged && action !== 'leave' && action !== 'push') save(cfg, code, p);
+    if (action === 'leave') roster = undefined;
+    if (!p.unchanged && action !== 'leave' && action !== 'push') {
+      if (p.playersTag && p.meta) {
+        if (Array.isArray(p.meta.players)) {
+          roster = { key: roomKey, tag: p.playersTag, players: p.meta.players.map(player => ({ ...player })) };
+        } else if (cached?.tag === p.playersTag) {
+          p.meta.players = cached.players.map(player => ({ ...player }));
+        } else {
+          roster = undefined;
+          throw new Error('计分名单已变化，请重新同步');
+        }
+      }
+      save(cfg, code, p);
+    }
     return p;
   }
   function join(cfg: MemfireConfig, code: string) {
@@ -279,9 +206,9 @@ export function createMemfireAdapter(): RoomSyncAdapter {
           }
           const signal = p.signal || seed?.signal;
           if (!stop && signal)
-            stop = listen(
+            stop = subscribeSignal(
               cfg,
-              signal,
+              { score: signal },
               () => {
                 if (pending) again = true;
                 else schedule(180);

@@ -91,8 +91,9 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
   const op = String(req.action);
   const name = typeof req.name === 'string' ? req.name.trim() : '';
   const avatar = req.avatar ?? '';
-  if (op === 'create' || op === 'join') {
+  if (op === 'create' || op === 'join' || op === 'profile')
     check(name && Array.from(name).length <= 12, '请输入 1～12 字昵称');
+  if (op === 'create' || op === 'join') {
     check(
       typeof avatar === 'string' &&
         avatar.length <= 24000 &&
@@ -154,8 +155,12 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
   const me = players.find((p) => p.ticket === req.ticket);
   check(me, '座位已失效');
   check(req.turn === room.turn, '进度已更新，请刷新');
-  if (op !== 'vote' && op !== 'leave') check(me.host, '仅房主可操作');
+  if (op !== 'vote' && op !== 'leave' && op !== 'profile') check(me.host, '仅房主可操作');
   switch (op) {
+    case 'profile':
+      check(!players.some((p) => p.id !== me.id && p.name === name), '昵称已被使用');
+      writes.push(q('update playbox_private.seats set name=$1 where room=$2 and id=$3', name, code, me.id));
+      break;
     case 'close':
       writes.push(q('delete from playbox_private.rooms where code=$1', code));
       break;
@@ -213,5 +218,8 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
     default:
       check(false, '未知操作');
   }
-  return finish(q, 'party', op, code, me.ticket, writes);
+  const cached = typeof req.rosterTag === 'string' && req.rosterTag.length === 32
+    ? { rosterTag: req.rosterTag, baseTurn: room.turn }
+    : undefined;
+  return finish(q, 'party', op, code, me.ticket, writes, cached);
 }

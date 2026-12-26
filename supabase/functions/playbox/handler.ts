@@ -22,7 +22,7 @@ const cors = {
 };
 const actions = {
   score: ['ping', 'create', 'join', 'push', 'meta', 'profile', 'leave'],
-  party: ['create', 'join', 'start', 'vote', 'reset', 'kick', 'leave', 'close'],
+  party: ['create', 'join', 'profile', 'start', 'vote', 'reset', 'kick', 'leave', 'close'],
 };
 const json = (result: Row, status = 200) => Response.json(result, { headers: cors, status });
 async function decode(request: Request) {

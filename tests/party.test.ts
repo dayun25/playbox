@@ -1,12 +1,41 @@
 import { themes, questionsPerTheme, questionGroups } from '@/packages/party/topics';
 import { voteResultText } from '@/packages/party/voteResult';
-import { isOlderSnapshot, type Room } from '@/packages/party/room';
+import { eliminatedLabel, isOlderSnapshot, mergeRoomUpdate, roomCheckInterval, type Room } from '@/packages/party/room';
 import { decks } from '../supabase/functions/playbox/decks';
 import { describe, expect, it } from 'vitest';
 import { stories, soupThemes, storyIds, restoreOrder } from '@/packages/party/stories';
 import { avatarSource, makeAvatarDataUri, partyAvatar, PRESET_AVATARS } from '@/shared/utils/avatars';
 
 describe('聚会工具', () => {
+  it('实时连接正常时对局中每 5 秒核对，等待室和终局每 30 秒核对', () => {
+    expect(roomCheckInterval('playing')).toBe(5000);
+    expect(roomCheckInterval('waiting')).toBe(30000);
+    expect(roomCheckInterval('finished')).toBe(30000);
+  });
+  it('投票增量按座位覆盖，重复包不会多计，跨轮及名单不符时要求重读', () => {
+    const room = { phase: 'playing', turn: 3, rosterTag: 'r', players: [
+      { id:'a', alive:true, voted:false, avatar:'preset:7' },
+      { id:'b', alive:true, voted:false, avatar:'preset:9' },
+    ] } as Room;
+    const delta = { turn:3, rosterTag:'r', etag:'next', votedIds:['b'] };
+    const next = mergeRoomUpdate(room, delta);
+    expect(next.players.map(p => p.voted)).toEqual([false, true]);
+    expect(mergeRoomUpdate(next, delta)).toEqual(next);
+    expect(mergeRoomUpdate(next, { ...next, cachedAvatars:true,
+      players: next.players.slice().reverse().map(p => ({ ...p, avatar:undefined })) })
+      .players.map(p => p.avatar)).toEqual(['preset:9','preset:7']);
+    expect(() => mergeRoomUpdate(next, { ...delta, turn:4 })).toThrow();
+    expect(() => mergeRoomUpdate(next, { ...delta, rosterTag:'old' })).toThrow();
+    expect(() => mergeRoomUpdate(next, { ...delta, votedIds:['unknown'] })).toThrow();
+  });
+  it('出局标签遵守提示开关，不猜测多卧底局的身份', () => {
+    const room = { spyCount:2 } as Room;
+    const out = { alive:false, eliminatedRole:'卧底' } as Room['players'][number];
+    expect(eliminatedLabel(out, room, true)).toBe('× 出局 · 卧底');
+    expect(eliminatedLabel(out, room, false)).toBe('× 出局');
+    expect(eliminatedLabel({ ...out, eliminatedRole:null }, room, true)).toBe('× 出局');
+    expect(eliminatedLabel({ ...out, eliminatedRole:null }, { ...room, spyCount:1 }, true)).toBe('× 出局 · 平民');
+  });
   it('同一轮已确认的票不能被旧状态撤销，新一轮允许清票', () => {
     const current = { code: '123456', me: 'a', turn: 3, phase: 'playing',
       players: [{ id: 'a', voted: false }, { id: 'b', voted: true }] } as Room;

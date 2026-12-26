@@ -2,6 +2,8 @@ import { readStorage, writeStorage } from './storage';
 
 const CLOUD_CONFIG_KEY = 'playbox_cloud_config_v2';
 const LEGACY_MEMFIRE_KEY = 'playbox_memfire_override_v1';
+const sydneyHost = 'hqieuioodtuudbytihzw.supabase.co';
+const tokyoUrl = 'https://pwsfzabmeaqdjbqapmri.supabase.co';
 
 export type CloudProvider = 'unicloud' | 'wxcloud' | 'memfire';
 
@@ -82,14 +84,17 @@ export function getCloudSyncConfig(): CloudSyncConfig {
   ).trim();
   const wxcloudEnvId = isPlaceholderValue(rawWxEnvId) ? '' : rawWxEnvId;
 
-  const rawMemUrl = normalizeUrl(
+  const storedUrl = normalizeUrl(
     saved?.memfireUrl !== undefined
       ? saved.memfireUrl
       : legacy?.url !== undefined
         ? legacy.url
         : envMemUrl
   );
-  const rawMemKey = (
+  // Ignore a cached copy of the previous web deployment's settings, but keep custom projects.
+  const moved = envMemUrl === tokyoUrl && storedUrl === 'https://' + sydneyHost;
+  const rawMemUrl = moved ? envMemUrl : storedUrl;
+  const rawMemKey = moved ? envMemKey : (
     saved?.memfireAnonKey !== undefined
       ? saved.memfireAnonKey
       : legacy?.anonKey !== undefined
@@ -180,6 +185,11 @@ export function getMemfireConfig(): MemfireConfig {
     url: cfg.memfireUrl,
     anonKey: cfg.memfireAnonKey
   };
+}
+
+// Sydney used unscoped keys. Its seat credentials must never be replayed in Tokyo.
+export function roomStorageKey(key: string): string {
+  return getMemfireConfig().url === tokyoUrl ? key + ':pwsfzabmeaqdjbqapmri' : key;
 }
 
 export function saveMemfireConfigOverride(cfg: MemfireConfig): void {

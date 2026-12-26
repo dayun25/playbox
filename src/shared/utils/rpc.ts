@@ -3,7 +3,8 @@ import { getOrCreateClientId } from './id';
 import { recordFault, recordTiming } from './diagnostics';
 
 // Keep transactional writes near the database. The query parameter also works with H5 CORS.
-const edgePath = '/functions/v1/playbox?forceFunctionRegion=ap-southeast-2';
+const region = import.meta.env?.VITE_SUPABASE_FUNCTION_REGION || 'ap-southeast-2';
+const edgePath = '/functions/v1/playbox?forceFunctionRegion=' + encodeURIComponent(region);
 
 export function pollDelay(idle: number, failures = 0) {
   if (failures) return Math.min(60000, 3000 * 2 ** Math.min(failures, 5));

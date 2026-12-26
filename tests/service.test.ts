@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMemoryStorage } from '@/shared/utils/storage';
 import { diagnostics, recordFault, recentTimings } from '@/shared/utils/diagnostics';
 import { pollDelay, rpc } from '@/shared/utils/rpc';
+import { subscribeSignal } from '@/shared/utils/roomSignal';
 import { saveCloudSyncConfig } from '@/shared/utils/cloudConfig';
 import { createMemfireAdapter } from '@/packages/scoreboard/sync/memfire';
 import type { ScoreEvent } from '@/packages/scoreboard/types';
@@ -192,5 +193,44 @@ describe('联机接口与最小日志', () => {
     expect(request).toHaveBeenCalledTimes(4);
     expect(status).toHaveBeenLastCalledWith('polling');
     stop();
+  });
+  it('卧底通道仅触发核对，忽略其他频道，心跳超时自动重连，退出后停止', async () => {
+    vi.useFakeTimers();
+    const socket = { onOpen: vi.fn(), onClose: vi.fn(), onError: vi.fn(),
+      onMessage: vi.fn(), send: vi.fn(), close: vi.fn() };
+    const connectSocket = vi.fn(() => socket);
+    vi.stubGlobal('uni', { connectSocket });
+    const changed = vi.fn(), status = vi.fn();
+    const stop = subscribeSignal(cfg, { party:'room-signal' }, changed, status);
+    socket.onOpen.mock.calls[0][0]();
+    const { ref, topic } = JSON.parse(socket.send.mock.calls[0][0].data);
+    const receive = socket.onMessage.mock.calls[0][0];
+    receive({ data: JSON.stringify({ topic, ref, event:'phx_reply', payload:{ status:'ok' } }) });
+    expect(status).toHaveBeenLastCalledWith(true);
+    const payload = { event:'changed', payload:{ votedIds:['untrusted'] } };
+    receive({ data: JSON.stringify({ topic:'wrong', event:'broadcast', payload }) });
+    receive({ data: JSON.stringify({ topic, event:'broadcast', payload }) });
+    expect(changed.mock.calls).toEqual([[],[]]);
+    await vi.advanceTimersByTimeAsync(26500);
+    expect(status).toHaveBeenLastCalledWith(false);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(connectSocket).toHaveBeenCalledTimes(2);
+    stop();
+    await vi.advanceTimersByTimeAsync(90000);
+    expect(connectSocket).toHaveBeenCalledTimes(2);
+  });
+  it('计分增量复用本房名单且不受外部修改污染', async () => {
+    const request = vi.fn(o => o.success({ statusCode:200, data: {
+      ...page, playersTag:'cache', meta:{ roomCode:code,
+        players:o.data.req.playersTag ? null : [{ id:'p', name:'甲', avatarUrl:'avatar' }] },
+    } }));
+    vi.stubGlobal('uni', { request });
+    const adapter = createMemfireAdapter();
+    const first = await adapter.fetchRoom(code);
+    first!.meta.players[0].name = '已编辑';
+    const second = await adapter.fetchRoom(code);
+    expect(request.mock.calls[1][0].data.req.playersTag).toBe('cache');
+    expect(second!.meta.players[0].name).toBe('甲');
+    expect(second!.meta.players[0].avatarUrl).toBe('avatar');
   });
 });

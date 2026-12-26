@@ -2,7 +2,8 @@ import { defineStore } from 'pinia';
 import { recordFault } from '@/shared/utils/diagnostics';
 import { readStorage, writeStorage } from '@/shared/utils/storage';
 import { generateId, getOrCreateClientId, normalizeRoomCode } from '@/shared/utils/id';
-import { getActiveCloudProviderLabel } from '@/shared/utils/cloudConfig';
+import { getActiveCloudProviderLabel, roomStorageKey } from '@/shared/utils/cloudConfig';
+import { loadScorebooks, scorebooksKey, activeScorebookKey } from './scorebooks';
 import {
   computeBoardState,
   createSession,
@@ -23,9 +24,7 @@ import type {
   SyncMode
 } from './types';
 
-const SESSIONS_KEY = 'playbox_score_sessions_v1';
-const ACTIVE_SESSION_KEY = 'playbox_score_active_id_v1';
-const ROOM_PLAYER_MAP_KEY = 'playbox_room_player_map_v1';
+const ROOM_PLAYER_MAP_KEY = roomStorageKey('playbox_room_player_map_v1');
 const MAX_ROOM_PLAYER_BINDINGS = 50;
 
 export function sortedSessions(sessions: ScoreSession[]): ScoreSession[] {
@@ -147,9 +146,9 @@ function sessionToMeta(session: ScoreSession): CloudRoomMeta {
 
 export const useScoreboardStore = defineStore('scoreboard', {
   state: () => {
-    const rawSaved = readStorage<ScoreSession[]>(SESSIONS_KEY, []);
+    const rawSaved = loadScorebooks();
     const saved = Array.isArray(rawSaved) ? sortedSessions(rawSaved) : ([] as ScoreSession[]);
-    const rawActiveId = readStorage<string | null>(ACTIVE_SESSION_KEY, null);
+    const rawActiveId = readStorage<string | null>(activeScorebookKey, null);
     const activeId =
       rawActiveId && saved.some((s) => s.id === rawActiveId)
         ? rawActiveId
@@ -206,13 +205,13 @@ export const useScoreboardStore = defineStore('scoreboard', {
       if (this.activeSessionId && !trimmed.some((s) => s.id === this.activeSessionId)) {
         this.activeSessionId = null;
       }
-      if (this.archiveDamaged || !writeStorage(SESSIONS_KEY, trimmed)) {
+      if (this.archiveDamaged || !writeStorage(scorebooksKey, trimmed)) {
         recordFault('local', 'storage');
         this.syncError = this.archiveDamaged ? '本地存档异常，已保留原件' : '存储空间不足，本次变更尚未保存';
         if (typeof uni !== 'undefined') uni.showToast?.({ title: this.syncError, icon: 'none' });
         return;
       }
-      writeStorage(ACTIVE_SESSION_KEY, this.activeSessionId);
+      writeStorage(activeScorebookKey, this.activeSessionId);
     },
 
     selectSession(id: string) {
