@@ -1,5 +1,5 @@
 <template>
-  <view :key="room?.phase" class="table">
+  <view :key="[room?.phase, room?.turn, self?.voted].join('-')" class="table">
     <view class="bar"><view class="ink-btn" @tap="back">←</view>谁是卧底</view>
     <view v-if="error" class="warn">{{ error }}</view>
     <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
@@ -43,6 +43,20 @@
       <view class="hint">最高票者出局，平票重投。卧底出局则平民胜，卧底坚持到最后两人则卧底胜。</view>
     </block>
     <block v-else-if="self">
+      <view v-if="room.notice && (room.winner || awaitingResultAck || !self.alive)" class="ink-box panel result" aria-live="polite">
+        <view class="label">{{ room.winner ? '本局结束' : '上一轮投票已结束' }}</view>
+        <view class="title">{{ room.notice }}</view>
+        <view v-if="room.winner" class="title">{{ room.winner }}获胜！</view>
+        <block v-else-if="awaitingResultAck">
+          <view class="copy">你的票已计入上一轮。请先讨论，再投下一轮。</view>
+          <view class="ink-btn action" @tap="acknowledgedTurn = room.turn">进入下一轮</view>
+        </block>
+        <view v-else-if="!self.alive" class="copy">你已出局，可以继续旁观。</view>
+      </view>
+      <view v-if="room.phase === 'playing' && self.voted" class="ink-box panel mint">
+        <view class="label">✓ 本轮已投票，无需重复投票</view>
+        <view class="copy">等待其余 {{ alive.length - votes }} 人投票</view>
+      </view>
       <view class="ink-box panel hero">
         <view class="line">
           <view class="grow">
@@ -54,8 +68,7 @@
         <view v-if="room.phase === 'waiting'" class="copy"
           >等待加入 · {{ room.players.length }} / 12 人</view
         >
-        <view v-else-if="room.winner" class="title">{{ room.winner }}获胜！</view>
-        <view v-else class="copy">剩余 {{ alive.length }} 人 · {{ votes }} 人已投票</view>
+        <view v-else-if="!room.winner && !awaitingResultAck" class="copy">剩余 {{ alive.length }} 人 · {{ votes }} 人已投票</view>
         <!-- #ifdef H5 -->
         <view
           v-if="room.phase === 'waiting' && room.players.length < 12"
@@ -63,7 +76,7 @@
           @tap="inviteFriends"
         >🔗 邀请好友进房</view>
         <!-- #endif -->
-        <view v-if="room.notice" class="label">{{ room.notice }}</view>
+        <view v-if="room.notice && canVote" class="label">上轮结果 · {{ room.notice }}</view>
       </view>
       <block v-if="room.phase === 'playing'">
         <view class="hint">{{ selectedMode.name }}模式 · {{ selectedMode.info }}</view>
@@ -74,13 +87,7 @@
           </view>
           <view class="label">{{ visible ? '轻触收起 · 15 秒后自动隐藏' : '只有你能查看这张牌' }}</view>
         </view>
-        <view class="hint">{{
-          !self.alive
-            ? '你已出局，可以继续旁观。'
-            : self.voted
-              ? '已投票，等待其他玩家。'
-              : '按名单顺序依次描述。讨论结束后，投给你怀疑的玩家。'
-        }}</view>
+        <view v-if="canVote" class="hint">按名单顺序依次描述。讨论结束后，投给你怀疑的玩家。</view>
       </block>
       <view class="ink-box panel">
         <view class="line"
@@ -109,9 +116,9 @@
             >移出</view
           >
           <block v-else-if="room.phase === 'playing'">
-            <view class="hint">{{ !p.alive ? '出局' : p.voted ? '已投' : '待投' }}</view>
+            <view class="hint">{{ !p.alive ? '出局' : awaitingResultAck ? '' : p.voted ? '已投' : '待投' }}</view>
             <view
-              v-if="p.alive && self.alive && !self.voted && p.id !== room.me"
+              v-if="p.alive && canVote && p.id !== room.me"
               class="ink-btn small ink-btn-yellow"
               @tap="confirmAction('vote', p)"
               >{{ pending === 'vote' && voteTarget === p.id ? '提交中…' : '投票' }}</view
@@ -188,6 +195,14 @@ const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
 const votes = computed(() => alive.value.filter((p) => p.voted).length);
+const acknowledgedTurn = ref<number>();
+const awaitingResultAck = computed(() =>
+  room.value?.phase === 'playing' && !!room.value.notice && self.value?.alive &&
+  !self.value.voted && acknowledgedTurn.value !== room.value.turn,
+);
+const canVote = computed(() =>
+  room.value?.phase === 'playing' && self.value?.alive && !self.value.voted && !awaitingResultAck.value,
+);
 const { visible, toggle, hide } = usePrivateCard();
 const app = useAppStore();
 const initial = (name: string) => Array.from(name)[0];
@@ -366,6 +381,7 @@ async function send(action: Action, target?: string) {
       lastChange = Date.now();
     }
     if (room.value?.code !== result.code) {
+      acknowledgedTurn.value = undefined;
       mode.value = 'classic';
       selectTheme('');
     }
@@ -399,6 +415,14 @@ async function send(action: Action, target?: string) {
 </script>
 <style scoped>
 @import './table.css';
+.result {
+  background: var(--accent-yellow);
+  text-align: center;
+}
+.result .action {
+  margin-bottom: 0;
+  background: white;
+}
 /* #ifdef H5 */
 .table {
   box-sizing: border-box;
