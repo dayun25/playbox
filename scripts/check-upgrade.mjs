@@ -335,7 +335,7 @@ assert.equal(won.winner, '平民');
 assert.equal(won.players.filter(p => p.spy).length, 2);
 assert.equal((await party('reset', card(uc, 14))).spyCount, 1);
 for (const name of ['庚', '辛', '壬']) roster.push(await party('join', { code: uc.code, name }));
-await party('start', { ...card(uc, 15), spyCount: 3, mode: 'blank' });
+await party('start', { ...card(uc, 15), spyCount: 'auto', mode: 'blank' });
 const nine = await readAll();
 assert.equal(nine.filter(p => p.word === null).length, 3);
 for (let i = 0; i < 3; i++) {

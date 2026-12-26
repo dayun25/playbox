@@ -189,13 +189,15 @@
           </view>
           <view class="hint">{{ selectedMode.info }}</view>
           <block v-if="room.spyCount">
-            <view class="label">卧底人数 · {{ selectedCount }} 名</view>
+            <view class="label">卧底人数 · {{ manualCount ? '手动' : '自动' }} {{ selectedCount }} 名</view>
             <view class="line modes">
+              <view class="ink-btn grow small" :class="{ 'ink-btn-yellow': !manualCount }"
+                @tap="pending !== 'start' && (manualCount = null)">自动</view>
               <view v-for="n in maxSpies" :key="n" class="ink-btn grow small"
-                :class="{ 'ink-btn-yellow': selectedCount === n }"
-                @tap="pending !== 'start' && (selectedCount = n)">{{ n }} 名{{ selectedCount === n ? ' ✓' : '' }}</view>
+                :class="{ 'ink-btn-yellow': manualCount === n }"
+                @tap="pending !== 'start' && (manualCount = n)">{{ n }} 名</view>
             </view>
-            <view class="hint">满 6 人可选 2 名，满 9 人可选 3 名。卧底拿相同的词，白板模式均无词。</view>
+            <view class="hint">自动按在房人数分配，4～5 人配 1 名，6～8 人配 2 名，9～12 人配 3 名。</view>
           </block>
           <block v-if="room.voteHistory">
             <view class="line">
@@ -221,7 +223,7 @@
               ? '发牌中…'
               : room.players.length < 4
                 ? '还差 ' + (4 - room.players.length) + ' 人'
-                : '开始发牌'
+                : room.spyCount ? '开始发牌 · ' + selectedCount + ' 名卧底' : '开始发牌'
           }}</view
         >
         <view v-else class="hint">等待房主发牌，请保持页面打开。</view>
@@ -301,11 +303,12 @@ const app = useAppStore();
 const initial = (name: string) => Array.from(name)[0];
 const editing = ref(false);
 const inviteCode = ref('');
-const selectedCount = ref(1);
+const manualCount = ref<number | null>(null);
 function spyLimit(size: number) {
   return size >= 9 ? 3 : size >= 6 ? 2 : 1;
 }
 const maxSpies = computed(() => spyLimit(room.value?.players.length ?? 0));
+const selectedCount = computed(() => manualCount.value ?? maxSpies.value);
 const modes = [
   { id: 'classic', name: '经典', info: '每个人只看自己的词，没人知道自己的身份。' },
   { id: 'informed', name: '知情', info: '翻牌时同时看到自己的词和身份。' },
@@ -477,7 +480,8 @@ async function send(action: Action, target?: string, force = false) {
         : {
             ...saved.value,
             ...(action === 'start'
-              ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value, spyCount: selectedCount.value }
+              ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value,
+                  spyCount: manualCount.value ?? 'auto' }
               : {}),
             turn: room.value?.turn,
             target,
@@ -506,9 +510,9 @@ async function send(action: Action, target?: string, force = false) {
     if (room.value?.code !== result.code || (result.phase === 'waiting' && room.value.phase !== 'waiting')) {
       observed.value = [];
       revealVotes.value = false;
-      selectedCount.value = 1;
+      manualCount.value = null;
     }
-    selectedCount.value = Math.min(selectedCount.value, spyLimit(result.players.length));
+    if (manualCount.value && manualCount.value > spyLimit(result.players.length)) manualCount.value = null;
     if (result.turn !== room.value?.turn) {
       hide();
       historyOpen.value = false;

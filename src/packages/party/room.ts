@@ -55,7 +55,7 @@ export function requestRoom(
     name?: string;
     avatar?: string;
     mode?: GameMode;
-    spyCount?: number;
+    spyCount?: number | 'auto';
     revealVotes?: boolean;
     theme?: string;
     question?: number;

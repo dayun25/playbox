@@ -181,8 +181,9 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       break;
     case 'start': {
       check(room.phase === 'waiting' && players.length >= 4, '等待室满 4 人才能开始');
-      const count = req.spyCount === undefined ? 1 : req.spyCount;
       const max = players.length >= 9 ? 3 : players.length >= 6 ? 2 : 1;
+      // Old clients only understand one spy. Auto uses the locked roster at deal time.
+      const count = req.spyCount === 'auto' ? max : req.spyCount === undefined ? 1 : req.spyCount;
       check(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= max,
         '当前人数可选 1～' + max + ' 名卧底');
       const pool = players.map(p => p.id);
