@@ -47,11 +47,15 @@
         <view class="label">{{ room.winner ? '本局结束' : '上一轮投票已结束' }}</view>
         <view class="title">{{ resultText }}</view>
         <view v-if="room.winner" class="title">{{ room.winner }}获胜！</view>
-        <block v-else-if="awaitingResultAck">
+        <view v-if="ballot.rows.length" class="tally">
+          <view class="label">得票明细 · 共 {{ ballot.rows.length }} 票</view>
+          <view v-for="(row, index) in ballot.rows" :key="index" class="tally-row">{{ row }}</view>
+        </view>
+        <block v-if="awaitingResultAck">
           <view class="copy">你的票已计入上一轮。请先讨论，再投下一轮。</view>
           <view class="ink-btn action" @tap="acknowledgedTurn = room.turn">进入下一轮</view>
         </block>
-        <view v-else-if="!self.alive" class="copy">你已出局，可以继续旁观。</view>
+        <view v-else-if="!room.winner && !self.alive" class="copy">你已出局，可以继续旁观。</view>
       </view>
       <view v-if="room.phase === 'playing' && self.voted" class="ink-box panel mint">
         <view class="label">✓ 本轮已投票，无需重复投票</view>
@@ -85,7 +89,10 @@
           @tap="inviteFriends"
         >🔗 邀请好友进房</view>
         <!-- #endif -->
-        <view v-if="room.notice && canVote" class="label">上轮结果 · {{ resultText }}</view>
+        <view v-if="room.notice && room.phase === 'playing' && self.alive && !awaitingResultAck">
+          <view class="label">上轮结果 · {{ resultText }}</view>
+          <view v-if="ballot.rows.length" class="link" @tap="reviewVotes">查看上轮得票</view>
+        </view>
       </view>
       <block v-if="room.phase === 'playing'">
         <view class="hint">{{ selectedMode.name }}模式 · {{ selectedMode.info }}</view>
@@ -194,7 +201,7 @@ import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
 import { requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
-import { voteResultText } from './voteResult';
+import { splitVoteNotice, voteResultText } from './voteResult';
 const key = 'party_undercover_v1';
 const saved = ref(readStorage<Session | null>(key, null));
 const seatsKey = 'party_seats_v1';
@@ -211,9 +218,13 @@ function toggleRole() {
   showRole.value = !showRole.value;
   writeStorage(roleKey, showRole.value);
 }
+const ballot = computed(() => splitVoteNotice(room.value?.notice || ''));
 const resultText = computed(() =>
-  room.value ? voteResultText(room.value.notice, room.value.winner, showRole.value) : '',
+  room.value ? voteResultText(ballot.value.outcome, room.value.winner, showRole.value) : '',
 );
+function reviewVotes() {
+  uni.showModal({ title: '上轮得票', content: ballot.value.rows.join('\n'), showCancel: false });
+}
 const acknowledgedTurn = ref<number>();
 const awaitingResultAck = computed(() =>
   room.value?.phase === 'playing' && !!room.value.notice && self.value?.alive &&
@@ -444,6 +455,21 @@ async function send(action: Action, target?: string) {
 .result {
   background: var(--accent-yellow);
   text-align: center;
+}
+.tally {
+  background: #fff9e5;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  text-align: left;
+}
+.tally-row {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+  border-bottom: 1px dashed #d9caa1;
+}
+.tally-row:last-child {
+  border-bottom: none;
 }
 .result .action {
   margin-bottom: 0;

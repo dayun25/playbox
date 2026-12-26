@@ -229,11 +229,21 @@ for (let i = 0; i < 4; i++) {
   if (i === 0)
     assert.equal((await party('read', { ...card(uc), etag: round[0].etag })).players[0].voted, true);
   if (i === 0) assert.ok((await party('vote', vote)).error);
-  if (i === 3) assert.match(reply.notice, /平局/);
+  if (i < 3) assert.equal(reply.notice, '');
+  else {
+    assert.match(reply.notice, /平局/);
+    assert.equal(reply.notice.match(/ · 1 票/g).length, 4);
+    assert.ok((await readAll()).every(p => p.notice === reply.notice));
+  }
 }
 for (const p of round)
   await party('vote', { ...card(p, 2), target: p === spy ? round.find((x) => x !== p).me : spy.me });
-assert.equal((await party('read', card(uc))).winner, '平民');
+const finalVote = await party('read', card(uc));
+assert.equal(finalVote.winner, '平民');
+const spyName = finalVote.players.find(p => p.id === spy.me).name;
+assert.deepEqual(finalVote.notice.split('\n').slice(0, 3),
+  [spyName + ' 出局', '得票明细', spyName + ' · 3 票']);
+assert.equal(finalVote.notice.match(/ · 0 票/g).length, 2);
 await party('reset', card(uc, 3));
 await party('start', { ...card(uc, 4), mode: 'informed' });
 const replay = await readAll();
@@ -248,7 +258,9 @@ for (let i = 0; i < 2; i++) {
       target: p === civilians[i] ? active.find((x) => x !== p).me : civilians[i].me,
     });
 }
-assert.equal((await party('read', card(uc))).winner, '卧底');
+const lastThree = await party('read', card(uc));
+assert.equal(lastThree.winner, '卧底');
+assert.equal(lastThree.notice.split('\n').length, 5);
 await party('reset', card(uc, 7));
 await party('start', { ...card(uc, 8), mode: 'blank' });
 const blankRound = await readAll();
@@ -268,6 +280,7 @@ assert.equal(reveal.winner, '平民');
 assert.equal(reveal.players.find(p => p.spy).id, blank.me);
 assert.equal(reveal.players.find(p => p.spy).word, null);
 const waiting = await party('reset', card(uc, 10));
+assert.equal(waiting.notice, '');
 assert.equal(waiting.mode, 'classic');
 assert.equal(waiting.word, null);
 await party('kick', { ...card(uc, 11), target: round[1].me });

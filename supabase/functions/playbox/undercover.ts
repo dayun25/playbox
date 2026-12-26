@@ -55,7 +55,14 @@ function castVote(
   const leaders = alive.filter((p) => totals.get(p.id) === top);
   const victim = leaders.length === 1 ? leaders[0] : null;
   const winner = victim?.id === spy ? '平民' : victim && alive.length <= 3 ? '卧底' : null;
-  const notice = victim ? victim.name + ' 出局' : '最高票平局，讨论后重新投票';
+  // The snapshot already carries notice. Keep it readable for older clients.
+  const displayName = (p: Seat) => p.name.replace(/[\r\n]+/g, ' ');
+  const outcome = victim ? displayName(victim) + ' 出局' : '最高票平局，讨论后重新投票';
+  const tally = alive
+    .map((p) => ({ name: displayName(p), count: totals.get(p.id) ?? 0 }))
+    .sort((a, b) => b.count - a.count)
+    .map(({ name, count }) => name + ' · ' + count + ' 票');
+  const notice = [outcome, '得票明细', ...tally].join('\n');
   // Last vote: write the result directly, without first persisting a vote we would immediately clear.
   return q(
     `with clear_votes as (
