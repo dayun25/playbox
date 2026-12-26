@@ -40,7 +40,7 @@
         <!-- 情况 1：房间里暂时只有自己，等待好友加入 -->
         <view v-if="opponentStandings.length === 0" class="ink-box empty-table-card">
       <text class="empty-table-emoji">🎴</text>
-      <text class="empty-table-title">房间已就绪，等待好友落座</text>
+      <text class="empty-table-title">{{ store.currentRoom ? '房间已就绪，等待好友落座' : '添加玩家，开始本地记分' }}</text>
       <text v-if="session && session.roomCode" class="empty-table-code tabular-nums">
         房间号 {{ session.roomCode }}
       </text>
@@ -531,7 +531,7 @@
       <view class="ink-box sheet-card" @tap.stop>
         <view class="sheet-head">
           <text class="sheet-title">
-            {{ session?.syncMode === 'lan' ? '📶 局域网实时房（免流量 ¥0）' : '☁️ 多人实时房间同步' }}
+            {{ !store.currentRoom ? '本地账本' : session?.syncMode === 'lan' ? '📶 局域网实时房（免流量 ¥0）' : '☁️ 多人实时房间同步' }}
           </text>
           <view class="close-x" @tap="showRoomModal = false">✕</view>
         </view>
@@ -599,45 +599,13 @@
           </view>
         </block>
 
-        <!-- 纯本地模式，可升级为联机房间 -->
         <block v-else>
-          <!-- #ifdef H5 -->
-          <text class="room-tip">
-            当前为本机单屏计分。开启多人联机房后，把链接甩到群里，同桌每人用自己手机就能实时同步记分。
-          </text>
-          <view class="room-btns">
-            <view class="ink-btn ink-btn-primary room-btn" hover-class="ink-btn-hover" @tap="onUpgradeToCloud">
-              👥 开启联机房间
-            </view>
-            <view class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
-              分享账本链接
-            </view>
-          </view>
+          <text class="room-tip">本地账本只保存在这台设备上。分享的是当前副本，之后的记分不会互相同步。</text>
+          <!-- #ifdef MP-WEIXIN -->
+          <button class="ink-btn ink-btn-yellow room-btn" open-type="share">分享账本副本</button>
           <!-- #endif -->
-          <!-- #ifndef H5 -->
-          <text class="room-tip">
-            当前为纯本地单机计分。面对面同 Wi-Fi / 热点推荐「局域网开房」（免配置 ¥0 毫秒级同步）；需要跨 4G/5G 联机可开启「跨网云房」。
-          </text>
-          <view class="room-btns-col">
-            <view class="ink-btn room-btn-lan-full" hover-class="ink-btn-hover" @tap="onUpgradeToLan">
-              📶 开启局域网实时房（免配置 · ¥0）
-            </view>
-            <view class="room-btns">
-              <view class="ink-btn ink-btn-primary room-btn" hover-class="ink-btn-hover" @tap="onUpgradeToCloud">
-                ☁️ 开启跨网云房
-              </view>
-              <!-- #ifdef MP-WEIXIN -->
-              <button class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" open-type="share">
-                微信转发快照
-              </button>
-              <!-- #endif -->
-              <!-- #ifndef MP-WEIXIN -->
-              <view class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
-                分享账本链接
-              </view>
-              <!-- #endif -->
-            </view>
-          </view>
+          <!-- #ifndef MP-WEIXIN -->
+          <view class="ink-btn ink-btn-yellow room-btn" @tap="onWebShareInvite">分享账本副本</view>
           <!-- #endif -->
         </block>
       </view>
@@ -650,11 +618,13 @@
           <text class="sheet-title">⚙️ 对局管理</text>
           <view class="close-x" @tap="showManage = false">✕</view>
         </view>
+        <view v-if="store.currentRoom" class="ink-btn rename-btn" @tap="exitRoom">
+          退出当前房间 · 保留账本
+        </view>
 
         <view v-if="!store.canManage && store.management" class="tf-section">
           <text class="room-tip">可共同记分，房间设置由房主管理。需要恢复旧房间管理权时，可将席位编号交给管理员。</text>
           <view class="ink-btn rename-btn" @tap="copyAccessId">复制席位编号</view>
-          <view class="link" @tap="leaveCloud">退出云房间并保留本地记录</view>
         </view>
         <view v-if="store.canManage" class="tf-section">
           <text class="tf-label">中途新增玩家（支持获取微信昵称）</text>
@@ -806,6 +776,7 @@ import { useAppStore } from '@/shared/stores/app';
 import { triggerVibrate } from '@/shared/utils/audio';
 import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
 import { safeNavigateBack, shareTextNative } from '@/shared/utils/platform';
+import { normalizeRoomCode } from '@/shared/utils/id';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
 import {
   encodeSessionSnapshot,
@@ -875,7 +846,7 @@ const opponentStandings = computed(() =>
 const syncBadgeText = computed(() => {
   const cur = session.value;
   const code = cur?.roomCode;
-  if (!cur || cur.syncMode === 'local' || !code) return '纯本地 · 点此开联机';
+  if (!cur || cur.syncMode === 'local' || !code) return '本地账本 · 仅本机';
 
   if (cur.syncMode === 'lan') {
     if (store.syncState === 'lan-live') {
@@ -923,6 +894,15 @@ const transferPreviewText = computed(() => {
 
 onLoad(async (options) => {
   const incomingRoom = options?.roomCode || options?.room || options?.r;
+  const current = store.currentRoom;
+  if (current && (incomingRoom || options?.snapshot || (options?.id && options.id !== current.id))) {
+    if (!incomingRoom || normalizeRoomCode(String(incomingRoom)) !== current.roomCode ||
+        (options?.syncMode && options.syncMode !== current.syncMode)) {
+      uni.showToast({ title: '已回到当前房间，换房请先在 ⚙️ 中退出', icon: 'none', duration: 3000 });
+    }
+    store.connectLiveSync();
+    return;
+  }
   if (incomingRoom) {
     const code = decodeURIComponent(String(incomingRoom));
     const hint =
@@ -1062,15 +1042,18 @@ function copyAccessId() {
   if (store.management) uni.setClipboardData({ data: store.management.accessId });
 }
 
-function leaveCloud() {
+function exitRoom() {
   uni.showModal({
-    title: '退出云房间？',
-    content: '本机保留当前账本。退出后新增记分只保存在本机。',
+    title: '退出当前房间？',
+    content: store.management && !store.management.host
+      ? '本机保留账本，退出后停止同步。'
+      : '本机停止联机，保留历史账本。不会解散云房间。',
     success: async (r) => {
       if (!r.confirm) return;
       try {
-        await store.leaveCloudRoom();
+        await store.exitCurrentRoom();
         showManage.value = false;
+        uni.redirectTo({ url: '/packages/scoreboard/pages/lobby/index' });
       } catch (e) {
         uni.showToast({ title: (e as Error).message, icon: 'none' });
       }
@@ -1225,21 +1208,6 @@ function openRoomModal() {
   showRoomModal.value = true;
 }
 
-async function onUpgradeToLan() {
-  uni.showLoading({ title: '开启局域网房…' });
-  const res = await store.enableLanRoom();
-  uni.hideLoading();
-  if (!res.ok) {
-    uni.showModal({
-      title: '开启局域网房失败',
-      content: res.message || '请在微信小程序真机中使用局域网联机',
-      showCancel: false
-    });
-    return;
-  }
-  uni.showToast({ title: `局域网房间 ${res.roomCode} 已开启`, icon: 'success' });
-}
-
 async function onUpgradeToCloud() {
   uni.showLoading({ title: '开启联机房间…' });
   const res = await store.enableCloudRoom();
@@ -1385,6 +1353,10 @@ function formatClock(ts: number): string {
 }
 
 function onBack() {
+  if (store.currentRoom) {
+    uni.reLaunch({ url: '/pages/hub/index' });
+    return;
+  }
   safeNavigateBack('/packages/scoreboard/pages/lobby/index');
 }
 

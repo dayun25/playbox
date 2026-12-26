@@ -3,7 +3,12 @@
     <view class="bar"><view class="ink-btn" @tap="back">←</view>谁是卧底</view>
     <view v-if="error" class="warn">{{ error }}</view>
     <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
-    <block v-if="!room">
+    <view v-if="!room && saved" class="ink-box panel">
+      <view class="label">当前房间 · {{ saved.code }}</view>
+      <view v-if="pending" class="hint">正在恢复座位…</view>
+      <view v-else class="ink-btn action hero" @tap="send('read')">重新连接</view>
+    </view>
+    <block v-else-if="!room">
       <view class="ink-box panel hero">
         <view class="label">🕵️　4～12 人 · 每局 1 名卧底</view>
         <view class="title">谁拿到了不同的词？</view>
@@ -31,13 +36,6 @@
           <view class="ink-btn small ink-btn-yellow" @tap="enter(false)">{{
             pending === 'join' ? '加入中…' : '加入房间'
           }}</view>
-        </view>
-      </view>
-      <view v-if="seats.length" class="ink-box panel">
-        <view class="label">保留的座位</view>
-        <view v-for="seat in seats" :key="seat.code" class="line">
-          <view class="ink-btn action" @tap="resume(seat)">回到房间 {{ seat.code }}</view>
-          <view class="link" @tap="forget(seat)">忘记</view>
         </view>
       </view>
       <view class="hint">最高票者出局，平票重投。卧底出局则平民胜，卧底坚持到最后两人则卧底胜。</view>
@@ -217,7 +215,7 @@
         room.winner ? '再来一局 · 返回等待室' : '中止本局'
       }}</view>
       <view v-else class="hint">房主可带大家返回等待室。</view>
-      <view class="link" @tap="pauseRoom">返回联机大厅 · 保留座位</view>
+      <view class="link" @tap="back">返回首页 · 保留座位</view>
     </block>
   </view>
 </template>
@@ -239,9 +237,6 @@ import { splitVoteNotice, voteResultText } from './voteResult';
 const key = 'party_undercover_v1';
 const saved = ref(readStorage<Session | null>(key, null));
 const seatsKey = 'party_seats_v1';
-const seats = ref(readStorage<Session[]>(seatsKey, []));
-if (saved.value && !seats.value.some((s) => s.code === saved.value?.code))
-  seats.value.unshift(saved.value);
 const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
@@ -308,15 +303,6 @@ const error = ref('');
 const pending = ref<Action>();
 const voteTarget = ref<string>();
 let generation = 0;
-function pauseRoom() {
-  if (pending.value && pending.value !== 'read') return;
-  generation++;
-  pending.value = undefined;
-  hide();
-  room.value = undefined;
-  code.value = '';
-  error.value = '';
-}
 let polling: ReturnType<typeof setTimeout> | undefined;
 let active = false;
 let lastChange = Date.now();
@@ -338,43 +324,39 @@ function schedule() {
 onHide(stop);
 onUnload(() => {
   stop();
-  generation++;
+  // Keep the seat returned by an in-flight create/join even if the user navigates back.
+  if (pending.value === 'read') generation++;
 });
 onShow(() => {
   stop();
   active = true;
-  if (room.value && saved.value) void send('read');
-});
-function resume(seat: Session) {
-  if (pending.value) return;
-  saved.value = seat;
-  void send('read');
-}
-function clearSeat(seat = saved.value) {
-  if (!seat) return;
-  seats.value = seats.value.filter((s) => s.code !== seat.code);
-  writeStorage(seatsKey, seats.value);
-  if (seat.code === saved.value?.code) {
-    hide();
-    saved.value = null;
+  const current = readStorage<Session | null>(key, null);
+  if (current?.ticket !== saved.value?.ticket && !pending.value) {
     room.value = undefined;
+    saved.value = current;
   }
-  if (readStorage<Session | null>(key, null)?.code === seat.code) removeStorage(key);
-}
-function forget(seat: Session) {
-  uni.showModal({
-    title: '忘记座位？',
-    content: '此手机将无法恢复原来的身份。',
-    success: (r) => {
-      if (r.confirm && !pending.value) clearSeat(seat);
-    },
-  });
+  if (saved.value) void send('read');
+});
+function clearSeat() {
+  const seat = saved.value;
+  if (!seat) return;
+  hide();
+  saved.value = null;
+  room.value = undefined;
+  const remaining = readStorage<Session[]>(seatsKey, []).filter(s => s.ticket !== seat.ticket);
+  writeStorage(seatsKey, remaining);
+  if (readStorage<Session | null>(key, null)?.ticket === seat.ticket) removeStorage(key);
 }
 function enter(create: boolean) {
   if (pending.value) return;
   error.value = '';
-  const prior = seats.value.find((s) => s.code === code.value);
-  if (!create && prior) return resume(prior);
+  const current = readStorage<Session | null>(key, null);
+  // Pre-upgrade seats remain recoverable by code, but are never auto-selected after exit.
+  const prior = current || (!create && readStorage<Session[]>(seatsKey, []).find(s => s.code === code.value));
+  if (prior) {
+    saved.value = prior;
+    return void send('read');
+  }
   if (!app.nickname.trim() || app.nickname === '我') {
     editing.value = true;
     return;
@@ -469,12 +451,14 @@ async function send(action: Action, target?: string) {
     }
     if (result.phase !== 'waiting') question.value = 0;
     room.value = result;
-    if (result.ticket !== saved.value?.ticket) {
+    if (result.ticket !== saved.value?.ticket || !readStorage<Session | null>(key, null)) {
       saved.value = { code: result.code, ticket: result.ticket };
-      seats.value = [saved.value, ...seats.value.filter((s) => s.code !== result.code)];
-      writeStorage(seatsKey, seats.value);
       writeStorage(key, saved.value);
     }
+    if (action === 'read' && code.value && code.value !== result.code) {
+      uni.showToast({ title: '已回到当前房间，请先退出或解散再换房', icon: 'none', duration: 3000 });
+    }
+    code.value = '';
   } catch (e) {
     if (current !== generation) return;
     failures++;

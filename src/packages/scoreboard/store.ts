@@ -153,7 +153,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     const activeId =
       rawActiveId && saved.some((s) => s.id === rawActiveId)
         ? rawActiveId
-        : saved[0]?.id || null;
+        : null;
     return {
       archiveDamaged: !Array.isArray(rawSaved) || saved.length !== rawSaved.length,
       management: undefined as CloudRoomMeta['management'],
@@ -173,6 +173,10 @@ export const useScoreboardStore = defineStore('scoreboard', {
     activeSession(state): ScoreSession | null {
       if (!state.activeSessionId) return null;
       return state.sessions.find((s) => s.id === state.activeSessionId) || null;
+    },
+    currentRoom(): ScoreSession | null {
+      const session = this.activeSession;
+      return session?.roomCode && session.syncMode !== 'local' ? session : null;
     },
     activeBoard(): BoardState | null {
       const session = this.activeSession;
@@ -200,7 +204,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       const trimmed = sortedSessions(this.sessions);
       this.sessions = trimmed;
       if (this.activeSessionId && !trimmed.some((s) => s.id === this.activeSessionId)) {
-        this.activeSessionId = trimmed[0]?.id || null;
+        this.activeSessionId = null;
       }
       if (this.archiveDamaged || !writeStorage(SESSIONS_KEY, trimmed)) {
         recordFault('local', 'storage');
@@ -212,6 +216,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     selectSession(id: string) {
+      if (this.currentRoom && this.currentRoom.id !== id) return;
       const exists = this.sessions.some((s) => s.id === id);
       if (!exists) return;
       if (this.activeSessionId !== id) this.management = undefined;
@@ -228,6 +233,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       initialScore?: number;
       quickSteps?: number[];
     }): ScoreSession {
+      if (this.currentRoom) throw new Error('请先退出当前计分房间');
       const session = createSession({
         ...input,
         hostClientId: getOrCreateClientId()
@@ -251,7 +257,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       if (this.activeSessionId === id) {
         this.management = undefined;
         this.disconnectLiveSync();
-        this.activeSessionId = this.sessions[0]?.id || null;
+        this.activeSessionId = null;
       }
       this.persist();
     },
@@ -741,6 +747,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       fallbackSnapshot?: string
     ): Promise<{ ok: boolean; sessionId?: string; message?: string; usedFallback?: boolean }> {
       const code = normalizeRoomCode(rawCode);
+      if (this.currentRoom) return this.resumeRoom(code, 'lan');
       if (code.length < 4) {
         return { ok: false, message: '请输入正确的房间号' };
       }
@@ -793,6 +800,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
 
     async joinCloudRoom(rawCode: string): Promise<{ ok: boolean; sessionId?: string; message?: string }> {
       const code = normalizeRoomCode(rawCode);
+      if (this.currentRoom) return this.resumeRoom(code, 'cloud');
       if (code.length < 4) {
         return { ok: false, message: '请输入正确的房间号' };
       }
@@ -817,6 +825,14 @@ export const useScoreboardStore = defineStore('scoreboard', {
       }
     },
 
+    resumeRoom(code: string, mode?: 'lan' | 'cloud') {
+      const room = this.currentRoom;
+      if (!room || room.roomCode !== code || (mode && mode !== room.syncMode))
+        return { ok: false, message: '请先退出当前计分房间' };
+      this.connectLiveSync();
+      return { ok: true, sessionId: room.id, mode: room.syncMode as 'lan' | 'cloud' };
+    },
+
     async joinRoomAuto(
       rawCode: string,
       hintMode?: 'lan' | 'cloud',
@@ -828,6 +844,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       message?: string;
       usedFallback?: boolean;
     }> {
+      if (this.currentRoom) return this.resumeRoom(normalizeRoomCode(rawCode), hintMode);
       if (hintMode === 'lan') {
         const res = await this.joinLanRoom(rawCode, fallbackSnapshot);
         return res.ok ? { ...res, mode: 'lan' } : res;
@@ -861,6 +878,19 @@ export const useScoreboardStore = defineStore('scoreboard', {
         ok: false,
         message: '未配置云同步且当前环境不支持局域网 UDP'
       };
+    },
+
+    async exitCurrentRoom() {
+      const room = this.currentRoom;
+      if (!room) return;
+      if (room.syncMode === 'cloud' && this.management && !this.management.host)
+        await this.leaveCloudRoom();
+      // Hosts retain their credentials and ledger, but stop auto-resuming the room.
+      this.disconnectLiveSync();
+      this.management = undefined;
+      this.activeSessionId = null;
+      this.syncState = 'local';
+      this.persist();
     },
 
     async leaveCloudRoom() {
@@ -1032,6 +1062,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     importSharedSnapshot(encoded: string): ScoreSession | null {
+      if (this.currentRoom) return null;
       const imported = decodeSessionSnapshot(encoded, getOrCreateClientId());
       if (!imported) return null;
       this.sessions.unshift(imported);

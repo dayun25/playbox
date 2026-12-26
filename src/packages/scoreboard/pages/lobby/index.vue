@@ -7,18 +7,22 @@
       <view class="spacer"></view>
     </view>
 
+    <view class="book-tabs">
+      <view class="ink-btn book-tab" :class="{ 'ink-btn-yellow': online }" @tap="online = true">联机房间</view>
+      <view class="ink-btn book-tab" :class="{ 'local-on': !online }" @tap="online = false">本地账本</view>
+    </view>
     <!-- 中部可滚动内容区 -->
-    <scroll-view class="lobby-scroll" scroll-y enhanced :show-scrollbar="false">
+    <scroll-view :key="String(online)" class="lobby-scroll" scroll-y enhanced :show-scrollbar="false">
       <view class="lobby-scroll-inner">
         <!-- 新建对局卡片（无需选人数，开房后好友进房自动加入） -->
         <view class="ink-box setup-card">
       <view class="card-head">
-        <text class="card-title">开一局新计分</text>
+        <text class="card-title">{{ online ? '开一间联机房' : '新建本地账本' }}</text>
       </view>
 
       <!-- 对局标题 -->
       <input
-        v-model="title"
+        v-model="form.title"
         class="title-input"
         placeholder="对局名称（如：周五麻将局 / 桌游局）"
         :maxlength="16"
@@ -61,13 +65,13 @@
               v-for="v in [0, 100]"
               :key="v"
               class="mini-chip"
-              :class="{ 'mini-chip-on': initialScore === v }"
-              @tap="initialScore = v"
+              :class="{ 'mini-chip-on': form.initialScore === v }"
+              @tap="form.initialScore = v"
             >
               {{ v }}
             </view>
             <input
-              v-model="customInitText"
+              v-model="form.customInitText"
               class="mini-input"
               type="digit"
               placeholder="自定义"
@@ -77,21 +81,10 @@
         </view>
       </view>
 
-      <!-- 开始按钮（主推联机开房，单机记分弱化为次按钮） -->
-      <view class="start-actions-col">
+      <view v-if="!online" class="ink-btn btn-main-full local-on" @tap="onCreateLocal">开始本地记分</view>
+      <view v-else class="start-actions-col">
         <!-- #ifdef H5 -->
-        <view class="start-sync-row">
-          <view class="ink-btn btn-local-muted" hover-class="ink-btn-hover" @tap="onCreateLocal">
-            单机记分
-          </view>
-          <view
-            class="ink-btn ink-btn-yellow btn-cloud-primary"
-            hover-class="ink-btn-hover"
-            @tap="onCreateCloud"
-          >
-            👥 创建联机房间
-          </view>
-        </view>
+        <view class="ink-btn ink-btn-yellow btn-main-full" @tap="onCreateCloud">创建联机房间</view>
         <!-- #endif -->
         <!-- #ifndef H5 -->
         <view class="start-sync-row">
@@ -110,15 +103,12 @@
             ☁️ 跨网云开房
           </view>
         </view>
-        <view class="ink-btn btn-local-muted-full" hover-class="ink-btn-hover" @tap="onCreateLocal">
-          单机记分
-        </view>
         <!-- #endif -->
       </view>
     </view>
 
     <!-- 加入好友房间 -->
-    <view class="ink-box join-card">
+    <view v-if="online" class="ink-box join-card">
       <view class="card-head">
         <text class="card-title">加入好友房间</text>
         <!-- #ifdef H5 -->
@@ -163,14 +153,14 @@
     </view>
 
     <!-- 历史对局列表 -->
-    <view v-if="store.recentSessions.length > 0" class="history-section">
+    <view v-if="books.length > 0" class="history-section">
       <view class="sec-head">
-        <text class="sec-title">最近对局</text>
-        <text class="sec-sub">点击继续 · 断电不丢账</text>
+        <text class="sec-title">{{ online ? '联机记录' : '本地记录' }}</text>
+        <text class="sec-sub">{{ online ? '点击回到房间' : '仅保存在本机' }}</text>
       </view>
       <view class="history-list">
         <view
-          v-for="s in store.recentSessions"
+          v-for="s in books"
           :key="s.id"
           class="ink-box hist-card"
           @tap="onOpenSession(s.id)"
@@ -218,9 +208,11 @@ const STEP_PRESETS = [
 const appStore = useAppStore();
 const store = useScoreboardStore();
 
-const title = ref('');
-const initialScore = ref(0);
-const customInitText = ref('');
+const online = ref(true);
+const books = computed(() => store.recentSessions.filter(s => Boolean(s.roomCode && s.syncMode !== 'local') === online.value));
+const newForm = () => ({ title: '', initialScore: 0, customInitText: '' });
+const forms = ref({ online: newForm(), local: newForm() });
+const form = computed(() => online.value ? forms.value.online : forms.value.local);
 const quickSteps = ref<number[]>([1, 5, 10]);
 const joinCode = ref('');
 const joining = ref(false);
@@ -232,6 +224,10 @@ const showWechatAuth = ref(false);
 const pendingAction = ref<PendingStartAction>('profile');
 
 onShow(() => {
+  if (store.currentRoom) {
+    uni.redirectTo({ url: '/packages/scoreboard/pages/board/index?id=' + encodeURIComponent(store.currentRoom.id) });
+    return;
+  }
   if (stopLanDiscovery) {
     stopLanDiscovery();
     stopLanDiscovery = null;
@@ -268,9 +264,9 @@ function finishProfile() {
 }
 
 function onCustomInitBlur() {
-  const num = Number(customInitText.value);
+  const num = Number(form.value.customInitText);
   if (Number.isFinite(num)) {
-    initialScore.value = Math.round(num * 100) / 100;
+    form.value.initialScore = Math.round(num * 100) / 100;
   }
 }
 
@@ -282,19 +278,19 @@ function onSelectSteps(values: number[]) {
 function buildInput() {
   const hostName = appStore.nickname && appStore.nickname !== '我' ? appStore.nickname : '我';
   return {
-    title: title.value.trim() || '朋友聚会计分',
+    title: form.value.title.trim() || '朋友聚会计分',
     playerCount: 1,
     playerNames: [hostName],
     playerAvatars: [appStore.avatarUrl || ''],
     playerClientIds: [appStore.clientId],
-    initialScore: initialScore.value,
+    initialScore: form.value.initialScore,
     quickSteps: quickSteps.value
   };
 }
 
 let creating = false;
 async function runCreateAction(mode: 'local' | 'lan' | 'cloud') {
-  if (creating) return;
+  if (creating || joining.value || store.currentRoom) return;
   creating = true;
   try {
     await createGame(mode);
@@ -307,9 +303,7 @@ async function createGame(mode: 'local' | 'lan' | 'cloud') {
   if (mode === 'local') {
     const session = store.startNewSession(buildInput());
     triggerVibrate('tap', appStore.vibrateEnabled);
-    uni.navigateTo({
-      url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(session.id)}`
-    });
+    openBoard(`id=${encodeURIComponent(session.id)}`);
     return;
   }
 
@@ -327,9 +321,7 @@ async function createGame(mode: 'local' | 'lan' | 'cloud') {
       return;
     }
     triggerVibrate('tap', appStore.vibrateEnabled);
-    uni.navigateTo({
-      url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(session.id)}`
-    });
+    openBoard(`id=${encodeURIComponent(session.id)}`);
     return;
   }
 
@@ -357,9 +349,7 @@ async function createGame(mode: 'local' | 'lan' | 'cloud') {
   if (!res.ok) {
     uni.showToast({ title: res.message || '建房失败，已保留为本地对局', icon: 'none' });
   }
-  uni.navigateTo({
-    url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(session.id)}`
-  });
+  openBoard(`id=${encodeURIComponent(session.id)}`);
 }
 
 function onCreateLocal() {
@@ -387,7 +377,7 @@ function onCreateCloud() {
 }
 
 async function onQuickJoinLan(code: string) {
-  if (joining.value) return;
+  if (creating || joining.value || store.currentRoom) return;
   joining.value = true;
   uni.showLoading({ title: `连接局域网 ${code}…` });
   const res = await store.joinLanRoom(code);
@@ -397,13 +387,11 @@ async function onQuickJoinLan(code: string) {
     uni.showToast({ title: res.message || '加入失败', icon: 'none' });
     return;
   }
-  uni.navigateTo({
-    url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(res.sessionId)}`
-  });
+  openBoard(`id=${encodeURIComponent(res.sessionId)}`);
 }
 
 async function onJoinRoom() {
-  if (joining.value) return;
+  if (creating || joining.value || store.currentRoom) return;
   if (!joinCode.value.trim()) {
     uni.showToast({ title: '请输入房间号', icon: 'none' });
     return;
@@ -416,17 +404,20 @@ async function onJoinRoom() {
     return;
   }
   joinCode.value = '';
-  uni.navigateTo({
-      url: `/packages/scoreboard/pages/board/index?claim=1&id=${encodeURIComponent(res.sessionId)}`
-  });
+  openBoard(`claim=1&id=${encodeURIComponent(res.sessionId)}`);
+}
+
+function openBoard(query: string) {
+  const url = '/packages/scoreboard/pages/board/index?' + query;
+  if (store.currentRoom) uni.redirectTo({ url });
+  else uni.navigateTo({ url });
 }
 
 function onOpenSession(id: string) {
+  if (creating || joining.value || store.currentRoom) return;
   store.selectSession(id);
   triggerVibrate('tap', appStore.vibrateEnabled);
-  uni.navigateTo({
-    url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(id)}`
-  });
+  openBoard(`id=${encodeURIComponent(id)}`);
 }
 
 function onDeleteSession(id: string) {
@@ -729,27 +720,17 @@ onShareAppMessage(() => ({
   font-size: 13.5px;
 }
 
-.btn-cloud-primary {
-  flex: 1.45;
-  height: 44px;
-  font-size: 14.5px;
+.book-tabs {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
 }
-
-.btn-local-muted {
-  flex: 0.85;
-  height: 44px;
-  font-size: 13px;
-  background-color: #F4F1E8;
-  color: #5C5E74;
+.book-tab {
+  flex: 1;
+  height: 42px;
+  font-size: 15px;
 }
-
-.btn-local-muted-full {
-  width: 100%;
-  height: 40px;
-  font-size: 13px;
-  background-color: #F4F1E8;
-  color: #5C5E74;
-}
+.local-on { background-color: #8ae5c1; }
 
 .lan-nearby {
   display: flex;

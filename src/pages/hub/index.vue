@@ -56,7 +56,7 @@
           @tap="onResumeLatest"
         >
           <view class="resume-left">
-            <view class="resume-tag">继续进行中的计分</view>
+            <view class="resume-tag">{{ latestSession.roomCode ? '回到联机房间' : '继续本地账本' }}</view>
             <text class="resume-title">{{ latestSession.title }}</text>
             <text class="resume-meta">
               {{ activePlayerCount(latestSession) }} 人参与
@@ -360,8 +360,8 @@ function openDiagnostics() {
 function refreshState() {
   const sessions = readStorage<ScoreSession[]>('playbox_score_sessions_v1', []);
   if (Array.isArray(sessions) && sessions.length > 0) {
-    latestSession.value = sessions.filter(s => s?.id && Array.isArray(s.players) && Array.isArray(s.events))
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+    const activeId = readStorage<string | null>('playbox_score_active_id_v1', null);
+    latestSession.value = sessions.find(s => s?.id && s.id === activeId && Array.isArray(s.players) && Array.isArray(s.events)) || null;
   } else {
     latestSession.value = null;
   }

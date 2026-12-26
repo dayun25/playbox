@@ -483,6 +483,13 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     expect(store.syncState).toBe('lan-live');
     expect(store.lanPeerCount).toBe(2);
 
+    // 先退出再换房，重复加入本房不会创建第二份账本。
+    const currentId = store.currentRoom!.id;
+    expect((await store.joinRoomAuto('CLD888')).ok).toBe(false);
+    expect((await store.joinRoomAuto('LAN777')).sessionId).toBe(currentId);
+    await store.exitCurrentRoom();
+    expect(store.currentRoom).toBeNull();
+    expect(store.sessions.some(s => s.id === currentId)).toBe(true);
     // 自动探测加入云端房间
     const joinCloud = await store.joinRoomAuto('CLD888');
     expect(joinCloud.ok).toBe(true);
@@ -490,6 +497,9 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     expect(store.activeSession?.syncMode).toBe('cloud');
 
     // 云端查不到时，自动降级到局域网 UDP 进房
+    store.selectSession(currentId);
+    expect(store.currentRoom?.roomCode).toBe('CLD888');
+    await store.exitCurrentRoom();
     const joinLanFallback = await store.joinRoomAuto('LAN777');
     expect(joinLanFallback.ok).toBe(true);
     expect(joinLanFallback.mode).toBe('lan');
