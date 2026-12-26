@@ -91,8 +91,30 @@
         <!-- #endif -->
         <view v-if="room.notice && room.phase === 'playing' && self.alive && !awaitingResultAck">
           <view class="label">上轮结果 · {{ resultText }}</view>
-          <view v-if="ballot.rows.length" class="link" @tap="reviewVotes">查看上轮得票</view>
         </view>
+        <view v-if="room.phase !== 'waiting' && room.voteHistory" class="hint">
+          {{ room.revealVotes ? '本局公开投票去向，每轮结束后可查看' : '本局匿名投票，只公布得票数' }}
+        </view>
+      </view>
+      <view v-if="history.length" class="ink-box panel history">
+        <view class="line" @tap="historyOpen = !historyOpen">
+          <view class="grow label">投票记录 · {{ history.length }} 轮</view>
+          <view class="link">{{ historyOpen ? '收起 ↑' : '查看各轮 ↓' }}</view>
+        </view>
+        <block v-if="historyOpen">
+          <view v-if="!room.voteHistory" class="hint">仅记录本次进房后收到的结果</view>
+          <view v-for="(round, i) in history" :key="i" class="round">
+            <view class="label">{{ room.voteHistory ? '第 ' + (history.length - i) + ' 轮' : '记录 ' + (history.length - i) }}</view>
+            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole) }}</view>
+            <view v-for="(entry, j) in round.rows" :key="j" class="tally-row">{{ entry }}</view>
+            <view v-if="round.ballots?.length" class="directions">
+              <view class="label">投票去向</view>
+              <view v-for="(pair, j) in round.ballots" :key="j" class="direction">
+                <view class="grow">{{ pair.from }}</view><text>→</text><view class="grow">{{ pair.to }}</view>
+              </view>
+            </view>
+          </view>
+        </block>
       </view>
       <block v-if="room.phase === 'playing'">
         <view class="hint">{{ selectedMode.name }}模式 · {{ selectedMode.info }}</view>
@@ -132,7 +154,9 @@
             >移出</view
           >
           <block v-else-if="room.phase === 'playing'">
-            <view class="hint">{{ !p.alive ? '出局' : awaitingResultAck ? '' : p.voted ? '已投' : '待投' }}</view>
+            <view v-if="!p.alive" class="badge out">× 出局</view>
+            <view v-else-if="!awaitingResultAck && p.voted" class="badge voted">✓ 已投</view>
+            <view v-else-if="!awaitingResultAck" class="badge unvoted">○ 未投</view>
             <view
               v-if="p.alive && canVote && p.id !== room.me"
               class="ink-btn small ink-btn-yellow"
@@ -157,6 +181,16 @@
             </view>
           </view>
           <view class="hint">{{ selectedMode.info }}</view>
+          <block v-if="room.voteHistory">
+            <view class="line">
+              <view class="label grow">公开谁投了谁</view>
+              <view class="ink-btn small" :class="{ 'ink-btn-yellow': revealVotes }"
+                @tap="pending !== 'start' && (revealVotes = !revealVotes)">
+                {{ revealVotes ? '已开启 ✓' : '已关闭' }}
+              </view>
+            </view>
+            <view class="hint">开启后，全员可在每轮结束后查看投票去向。发牌后不能更改。</view>
+          </block>
           <view class="label">房主选题 · 每个主题 {{ questionsPerTheme }} 组</view>
           <ThemePicker :items="themes" :selected="theme" @pick="selectTheme" />
           <QuestionPicker v-if="theme" :key="theme" :selected="question" @pick="question = $event" />
@@ -222,9 +256,18 @@ const ballot = computed(() => splitVoteNotice(room.value?.notice || ''));
 const resultText = computed(() =>
   room.value ? voteResultText(ballot.value.outcome, room.value.winner, showRole.value) : '',
 );
-function reviewVotes() {
-  uni.showModal({ title: '上轮得票', content: ballot.value.rows.join('\n'), showCancel: false });
-}
+const revealVotes = ref(false);
+const historyOpen = ref(false);
+// Older servers only return the most recent notice. Keep observed rounds while seated.
+const observed = ref<{ outcome: string; rows: string[]; winner: string | null; ballots?: never }[]>([]);
+const history = computed(() => {
+  const rounds = room.value?.voteHistory;
+  if (!rounds) return observed.value;
+  return rounds.slice().reverse().map(r => ({
+    ...r,
+    rows: r.tally.map(p => p.name + ' · ' + p.count + ' 票'),
+  }));
+});
 const acknowledgedTurn = ref<number>();
 const awaitingResultAck = computed(() =>
   room.value?.phase === 'playing' && !!room.value.notice && self.value?.alive &&
@@ -387,7 +430,7 @@ async function send(action: Action, target?: string) {
         : {
             ...saved.value,
             ...(action === 'start'
-              ? { mode: mode.value, theme: theme.value, question: question.value }
+              ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value }
               : {}),
             turn: room.value?.turn,
             target,
@@ -399,7 +442,16 @@ async function send(action: Action, target?: string) {
     failures = 0;
     if ('unchanged' in result) return;
     if ('left' in result) return clearSeat();
-    if (result.turn !== room.value?.turn) hide();
+    if (room.value?.code !== result.code || (result.phase === 'waiting' && room.value.phase !== 'waiting')) {
+      observed.value = [];
+      revealVotes.value = false;
+    }
+    if (result.turn !== room.value?.turn) {
+      hide();
+      historyOpen.value = false;
+      if (!result.voteHistory && result.notice)
+        observed.value.unshift({ ...splitVoteNotice(result.notice), winner: result.winner });
+    }
     if (
       !room.value ||
       room.value.turn !== result.turn ||
@@ -520,4 +572,28 @@ async function send(action: Action, target?: string) {
   font-size: 16px;
   font-weight: 700;
 }
+.badge {
+  flex-shrink: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.voted { color: #075039; background: #a6f2cd; }
+.unvoted { color: #734400; background: #ffea96; }
+.out { color: #474759; background: #dedee5; }
+.seat .small { padding: 8px 10px; flex-shrink: 0; }
+.history { padding: 10px 16px; }
+.round {
+  border-top: 2px solid var(--ink);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.outcome { margin: 6px 0; font-weight: 900; }
+.directions { margin-top: 12px; padding: 12px; background: #f0eaff; border-radius: 10px; }
+.direction { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.direction .grow { flex: 1; }
+.direction .grow:last-child { text-align: right; }
 </style>

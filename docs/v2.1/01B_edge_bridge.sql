@@ -17,6 +17,9 @@ end $$;
 alter table playbox_private.rooms add column if not exists game_mode text not null default 'classic'
   check (game_mode in ('classic','informed','blank'));
 alter table playbox_private.seats add column if not exists avatar text not null default '';
+alter table playbox_private.rooms
+  add column if not exists reveal_votes boolean not null default false,
+  add column if not exists vote_history jsonb not null default '[]'::jsonb;
 
 -- Projection only. No dealing, scoring, membership changes or voting via the Data API.
 create or replace function playbox_private.snapshot(req jsonb) returns jsonb
@@ -32,6 +35,7 @@ begin
   select jsonb_build_object(
     'code',c,'phase',g.phase,'turn',g.turn,'notice',g.notice,'winner',g.winner,
     'me',caller.id,'ticket',caller.ticket,'mode',g.game_mode,
+    'revealVotes',g.reveal_votes,'voteHistory',g.vote_history,
     'myRole',case when g.phase='playing' and g.game_mode='informed' then
       case when caller.id=g.spy then 'spy' else 'civilian' end end,
     'word',case when caller.id=g.spy then g.odd_word else g.common_word end,

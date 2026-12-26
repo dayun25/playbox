@@ -45,7 +45,8 @@ end $$;
 notify pgrst,'reload schema';
 commit;
 `;
-const profilePath = 'docs/v2.1/06_party_profile.sql';
+// Keep the previous 06 migration intact for existing deployments.
+const profilePath = 'docs/v2.1/07_vote_history.sql';
 const profileEnd = blocks[0].indexOf('-- Rate counters and daily aggregates', queryStart);
 if (profileEnd <= queryStart) throw Error('Missing snapshot boundary');
 const profile = `-- Existing Edge installations only. Apply before updating playbox.
@@ -58,7 +59,7 @@ do $$ begin
 end $$;
 ` + blocks[0].slice(queryStart, profileEnd) + 'commit;\n';
 if (process.argv.includes('--check')) {
-  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 06');
+  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 07');
 } else writeFileSync(profilePath, profile);
 const patch = 'docs/v2.1/01B_edge_bridge.sql';
 if (process.argv.includes('--check')) {

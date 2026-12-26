@@ -93,6 +93,9 @@ await stage(migration);
 await db.exec('alter table playbox_private.seats drop column avatar; alter table playbox_private.rooms drop column game_mode');
 await stage('06_party_profile');
 await stage('06_party_profile');
+await db.exec('alter table playbox_private.rooms drop column reveal_votes, drop column vote_history');
+await stage('07_vote_history');
+await stage('07_vote_history');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -224,8 +227,10 @@ assert.ok(
 const spy = round.find((p) => round.filter((x) => x.word === p.word).length === 1);
 assert.ok(spy);
 for (let i = 0; i < 4; i++) {
-  const vote = { ...card(round[i], 1), target: round[(i + 1) % 4].me };
+  const vote = { ...card(round[i], 1), target: round[(i + 1) % 4].me, revealVotes: true };
   const reply = await party('vote', vote);
+  assert.equal(reply.revealVotes, false);
+  assert.equal(reply.voteHistory.length, i === 3 ? 1 : 0);
   if (i === 0)
     assert.equal((await party('read', { ...card(uc), etag: round[0].etag })).players[0].voted, true);
   if (i === 0) assert.ok((await party('vote', vote)).error);
@@ -240,23 +245,39 @@ for (const p of round)
   await party('vote', { ...card(p, 2), target: p === spy ? round.find((x) => x !== p).me : spy.me });
 const finalVote = await party('read', card(uc));
 assert.equal(finalVote.winner, '平民');
+assert.equal(finalVote.voteHistory.length, 2);
+assert.match(finalVote.voteHistory[0].outcome, /平局/);
+assert.ok(finalVote.voteHistory.every(r => !('ballots' in r)));
+assert.deepEqual(finalVote.voteHistory[1].tally.map(p => p.count), [3, 1, 0, 0]);
+assert.ok((await readAll()).every(p => JSON.stringify(p.voteHistory) === JSON.stringify(finalVote.voteHistory)));
 const spyName = finalVote.players.find(p => p.id === spy.me).name;
 assert.deepEqual(finalVote.notice.split('\n').slice(0, 3),
   [spyName + ' 出局', '得票明细', spyName + ' · 3 票']);
 assert.equal(finalVote.notice.match(/ · 0 票/g).length, 2);
 await party('reset', card(uc, 3));
-await party('start', { ...card(uc, 4), mode: 'informed' });
+await party('start', { ...card(uc, 4), mode: 'informed', revealVotes: true });
 const replay = await readAll();
+assert.ok(replay.every(p => p.revealVotes && !p.voteHistory.length));
 const civilians = replay.filter((p) => replay.filter((x) => x.word === p.word).length === 3);
 assert.ok(replay.every(p => p.mode === 'informed' && p.myRole === (civilians.includes(p) ? 'civilian' : 'spy')));
 assert.ok(replay.every(p => p.players.every(s => s.spy === null && s.word === null)));
 for (let i = 0; i < 2; i++) {
   const active = replay.filter((p) => !civilians.slice(0, i).includes(p));
-  for (const p of active)
-    await party('vote', {
+  for (const [index, p] of active.entries()) {
+    const response = await party('vote', {
       ...card(p, 5 + i),
       target: p === civilians[i] ? active.find((x) => x !== p).me : civilians[i].me,
     });
+    if (index < active.length - 1) assert.equal(response.voteHistory.length, i);
+  }
+  const snapshot = await party('read', card(uc));
+  const name = p => replay[0].players.find(s => s.id === p.me).name;
+  const ballots = snapshot.voteHistory[i].ballots;
+  assert.equal(ballots.length, active.length);
+  for (const p of active) {
+    const target = p === civilians[i] ? active.find(x => x !== p) : civilians[i];
+    assert.ok(ballots.some(b => b.from === name(p) && b.to === name(target)));
+  }
 }
 const lastThree = await party('read', card(uc));
 assert.equal(lastThree.winner, '卧底');
@@ -264,6 +285,7 @@ assert.equal(lastThree.notice.split('\n').length, 5);
 await party('reset', card(uc, 7));
 await party('start', { ...card(uc, 8), mode: 'blank' });
 const blankRound = await readAll();
+assert.ok(blankRound.every(p => !p.revealVotes && !p.voteHistory.length));
 const blanks = blankRound.filter(p => p.word === null);
 assert.equal(blanks.length, 1);
 const [blank] = blanks;

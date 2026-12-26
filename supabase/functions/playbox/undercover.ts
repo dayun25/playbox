@@ -60,19 +60,27 @@ function castVote(
   const outcome = victim ? displayName(victim) + ' 出局' : '最高票平局，讨论后重新投票';
   const tally = alive
     .map((p) => ({ name: displayName(p), count: totals.get(p.id) ?? 0 }))
-    .sort((a, b) => b.count - a.count)
-    .map(({ name, count }) => name + ' · ' + count + ' 票');
-  const notice = [outcome, '得票明细', ...tally].join('\n');
+    .sort((a, b) => b.count - a.count);
+  const rows = tally.map(({ name, count }) => name + ' · ' + count + ' 票');
+  const notice = [outcome, '得票明细', ...rows].join('\n');
+  const names = new Map(alive.map(p => [p.id, displayName(p)]));
+  const ballots = alive.map(p => ({ from: displayName(p), to: names.get(p.vote!) }));
   // Last vote: write the result directly, without first persisting a vote we would immediately clear.
   return q(
     `with clear_votes as (
       update playbox_private.seats set vote=null,alive=case when id=$2 then false else alive end where room=$1
-    ) update playbox_private.rooms set turn=turn+1,notice=$3,winner=$4,phase=$5 where code=$1`,
+    ) update playbox_private.rooms set turn=turn+1,notice=$3,winner=$4,phase=$5,
+      vote_history=vote_history || jsonb_build_array(
+        $6::text::jsonb || case when reveal_votes then jsonb_build_object('ballots',$7::text::jsonb)
+        else '{}'::jsonb end
+      ) where code=$1`,
     code,
     victim?.id || null,
     notice,
     winner,
     winner ? 'finished' : 'playing',
+    JSON.stringify({ outcome, winner, tally }),
+    JSON.stringify(ballots),
   );
 }
 
@@ -163,7 +171,7 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       writes.push(q('update playbox_private.seats set alive=true,vote=null where room=$1', code));
       writes.push(
         q(
-          "update playbox_private.rooms set phase='waiting',game_mode='classic',turn=turn+1,spy=null,common_word=null,odd_word=null,notice='',winner=null where code=$1",
+          "update playbox_private.rooms set phase='waiting',game_mode='classic',turn=turn+1,spy=null,common_word=null,odd_word=null,notice='',winner=null,reveal_votes=false,vote_history='[]' where code=$1",
           code,
         ),
       );
@@ -176,12 +184,13 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
         side = pick(2);
       writes.push(
         q(
-          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4,game_mode=$5 where code=$1",
+          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4,game_mode=$5,reveal_votes=$6,vote_history='[]' where code=$1",
           code,
           pair[side],
           mode === 'blank' ? null : pair[1 - side],
           players[pick(players.length)].id,
           mode,
+          req.revealVotes === true,
         ),
       );
       break;
