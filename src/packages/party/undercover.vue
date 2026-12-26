@@ -2,7 +2,7 @@
   <view :key="[room?.phase, room?.turn, self?.voted].join('-')" class="table">
     <view class="bar"><view class="ink-btn" @tap="back">←</view>谁是卧底</view>
     <view v-if="error" class="warn">{{ error }}</view>
-    <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
+    <ProfileSheet v-if="editing" :invite-code="inviteCode" @saved="finishProfile(true)" @close="finishProfile(false)" />
     <view v-if="!room && saved" class="ink-box panel">
       <view class="label">当前房间 · {{ saved.code }}</view>
       <view v-if="pending" class="hint">正在恢复座位…</view>
@@ -10,7 +10,7 @@
     </view>
     <block v-else-if="!room">
       <view class="ink-box panel hero">
-        <view class="label">🕵️　4～12 人 · 每局 1 名卧底</view>
+        <view class="label">🕵️　多人联机 · 4～12 人</view>
         <view class="title">谁拿到了不同的词？</view>
         <view class="copy">每人用自己的手机进房。轮流描述手里的词，讨论后投出卧底。</view>
       </view>
@@ -38,7 +38,7 @@
           }}</view>
         </view>
       </view>
-      <view class="hint">最高票者出局，平票重投。卧底出局则平民胜，卧底坚持到最后两人则卧底胜。</view>
+      <view class="hint">最高票者出局，平票重投。卧底全部出局则平民胜，场上卧底人数达到平民人数则卧底胜。</view>
     </block>
     <block v-else-if="self">
       <view v-if="room.notice && (room.winner || awaitingResultAck || !self.alive)" class="ink-box panel result" aria-live="polite">
@@ -72,7 +72,7 @@
         >
         <view v-else-if="!room.winner && !awaitingResultAck" class="copy">剩余 {{ alive.length }} 人 · {{ stale ? '核对中' : votes + ' 人已投票' }}</view>
         <view class="label lineup">
-          {{ room.phase === 'waiting' ? '每局 1 名卧底，其余为平民' : '本局 1 名卧底 · ' + (room.players.length - 1) + ' 名平民' }}
+          {{ room.phase === 'waiting' ? (room.spyCount ? '卧底人数由房主发牌前选择' : '每局 1 名卧底，其余为平民') : '本局 ' + (room.spyCount || 1) + ' 名卧底 · ' + (room.players.length - (room.spyCount || 1)) + ' 名平民' }}
         </view>
         <view class="line preference">
           <view class="grow label">出局身份提示（仅本机）</view>
@@ -103,7 +103,7 @@
           <view v-if="!room.voteHistory" class="hint">仅记录本次进房后收到的结果</view>
           <view v-for="(round, i) in history" :key="i" class="round">
             <view class="label">{{ room.voteHistory ? '第 ' + (history.length - i) + ' 轮' : '记录 ' + (history.length - i) }}</view>
-            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole) }}</view>
+            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole, round.victimRole) }}</view>
             <view v-for="(entry, j) in round.rows" :key="j" class="tally-row">{{ entry }}</view>
             <view v-if="round.ballots?.length" class="directions">
               <view class="label">投票去向</view>
@@ -188,6 +188,15 @@
             </view>
           </view>
           <view class="hint">{{ selectedMode.info }}</view>
+          <block v-if="room.spyCount">
+            <view class="label">卧底人数 · {{ selectedCount }} 名</view>
+            <view class="line modes">
+              <view v-for="n in maxSpies" :key="n" class="ink-btn grow small"
+                :class="{ 'ink-btn-yellow': selectedCount === n }"
+                @tap="pending !== 'start' && (selectedCount = n)">{{ n }} 名{{ selectedCount === n ? ' ✓' : '' }}</view>
+            </view>
+            <view class="hint">满 6 人可选 2 名，满 9 人可选 3 名。卧底拿相同的词，白板模式均无词。</view>
+          </block>
           <block v-if="room.voteHistory">
             <view class="line">
               <view class="label grow">公开谁投了谁</view>
@@ -263,12 +272,13 @@ function toggleRole() {
 }
 const ballot = computed(() => splitVoteNotice(room.value?.notice || ''));
 const resultText = computed(() =>
-  room.value ? voteResultText(ballot.value.outcome, room.value.winner, showRole.value) : '',
+  room.value ? voteResultText(ballot.value.outcome, room.value.winner, showRole.value,
+    room.value.voteHistory?.slice(-1)[0]?.victimRole) : '',
 );
 const revealVotes = ref(false);
 const historyOpen = ref(false);
 // Older servers only return the most recent notice. Keep observed rounds while seated.
-const observed = ref<{ outcome: string; rows: string[]; winner: string | null; ballots?: never }[]>([]);
+const observed = ref<{ outcome: string; rows: string[]; winner: string | null; ballots?: never; victimRole?: never }[]>([]);
 const history = computed(() => {
   const rounds = room.value?.voteHistory;
   if (!rounds) return observed.value;
@@ -290,6 +300,12 @@ const { visible, toggle, hide } = usePrivateCard();
 const app = useAppStore();
 const initial = (name: string) => Array.from(name)[0];
 const editing = ref(false);
+const inviteCode = ref('');
+const selectedCount = ref(1);
+function spyLimit(size: number) {
+  return size >= 9 ? 3 : size >= 6 ? 2 : 1;
+}
+const maxSpies = computed(() => spyLimit(room.value?.players.length ?? 0));
 const modes = [
   { id: 'classic', name: '经典', info: '每个人只看自己的词，没人知道自己的身份。' },
   { id: 'informed', name: '知情', info: '翻牌时同时看到自己的词和身份。' },
@@ -312,8 +328,21 @@ function selectTheme(value: string) {
 const code = ref('');
 onLoad((options) => {
   const invite = String(options?.code ?? '');
-  if (/^\d{6}$/.test(invite)) code.value = invite;
+  if (/^\d{6}$/.test(invite)) {
+    code.value = invite;
+    if (!saved.value) promptInvite();
+  } else if (!saved.value && !readStorage('playbox_profile_prompted_v1', false)) editing.value = true;
 });
+function promptInvite() {
+  inviteCode.value = code.value;
+  editing.value = true;
+}
+function finishProfile(confirmed: boolean) {
+  const invited = !!inviteCode.value;
+  editing.value = false;
+  inviteCode.value = '';
+  if (confirmed && invited) enter(false);
+}
 const error = ref('');
 const pending = ref<Action>();
 const voteTarget = ref<string>();
@@ -379,6 +408,7 @@ function clearSeat() {
   const remaining = readStorage<Session[]>(seatsKey, []).filter(s => s.ticket !== seat.ticket);
   writeStorage(seatsKey, remaining);
   if (readStorage<Session | null>(key, null)?.ticket === seat.ticket) removeStorage(key);
+  if (code.value && code.value !== seat.code) promptInvite();
 }
 function enter(create: boolean) {
   if (pending.value) return;
@@ -447,7 +477,7 @@ async function send(action: Action, target?: string, force = false) {
         : {
             ...saved.value,
             ...(action === 'start'
-              ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value }
+              ? { mode: mode.value, theme: theme.value, question: question.value, revealVotes: revealVotes.value, spyCount: selectedCount.value }
               : {}),
             turn: room.value?.turn,
             target,
@@ -476,7 +506,9 @@ async function send(action: Action, target?: string, force = false) {
     if (room.value?.code !== result.code || (result.phase === 'waiting' && room.value.phase !== 'waiting')) {
       observed.value = [];
       revealVotes.value = false;
+      selectedCount.value = 1;
     }
+    selectedCount.value = Math.min(selectedCount.value, spyLimit(result.players.length));
     if (result.turn !== room.value?.turn) {
       hide();
       historyOpen.value = false;

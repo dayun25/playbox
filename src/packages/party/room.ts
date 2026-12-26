@@ -16,12 +16,14 @@ export interface Session {
 }
 export type GameMode = 'classic' | 'informed' | 'blank';
 export interface VoteRound {
+  victimRole?: '卧底' | '平民' | null;
   outcome: string;
   winner: string | null;
   tally: { name: string; count: number }[];
   ballots?: { from: string; to: string }[];
 }
 export interface Room extends Session {
+  spyCount?: number;
   revealVotes?: boolean;
   voteHistory?: VoteRound[];
   mode?: GameMode;
@@ -53,6 +55,7 @@ export function requestRoom(
     name?: string;
     avatar?: string;
     mode?: GameMode;
+    spyCount?: number;
     revealVotes?: boolean;
     theme?: string;
     question?: number;

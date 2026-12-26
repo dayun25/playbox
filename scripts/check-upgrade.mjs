@@ -96,6 +96,9 @@ await stage('06_party_profile');
 await db.exec('alter table playbox_private.rooms drop column reveal_votes, drop column vote_history');
 await stage('07_vote_history');
 await stage('07_vote_history');
+await db.exec('alter table playbox_private.rooms drop column extra_spies');
+await stage('08_multiple_spies');
+await stage('08_multiple_spies');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -211,6 +214,8 @@ for (const name of ['乙', '丙', '丁']) roster.push(await party('join', { code
 const card = (p, turn = 0) => ({ ticket: p.ticket, code: uc.code, turn });
 assert.ok((await party('start', card(roster[1]))).error);
 assert.equal(uc.players[0].avatar, 'preset:12');
+for (const spyCount of [0, 2, -1, 1.2, '1'])
+  assert.match((await party('start', { ...card(uc), spyCount })).error, /卧底/);
 assert.ok((await party('start', { ...card(uc), mode: 'bogus' })).error);
 assert.ok((await party('start', { ...card(uc), theme: '未知' })).error);
 assert.ok((await party('start', { ...card(uc), theme: '生活百货', question: 101 })).error);
@@ -305,9 +310,42 @@ const waiting = await party('reset', card(uc, 10));
 assert.equal(waiting.notice, '');
 assert.equal(waiting.mode, 'classic');
 assert.equal(waiting.word, null);
-await party('kick', { ...card(uc, 11), target: round[1].me });
+for (const name of ['戊', '己']) roster.push(await party('join', { code: uc.code, name }));
+assert.match((await party('start', { ...card(uc, 11), spyCount: 3 })).error, /卧底/);
+async function eliminate(active, victim, turn) {
+  let result;
+  for (const voter of active) {
+    const target = voter === victim ? active.find(p => p !== victim) : victim;
+    result = await party('vote', { ...card(voter, turn), target: target.me });
+  }
+  active.splice(active.indexOf(victim), 1);
+  return result;
+}
+await party('start', { ...card(uc, 11), spyCount: 2, mode: 'informed' });
+const six = await readAll();
+const agents = six.filter(p => p.myRole === 'spy');
+assert.equal(agents.length, 2);
+assert.equal(agents[0].word, agents[1].word);
+assert.ok(six.every(p => p.spyCount === 2 && !p.spies && p.players.every(s => s.spy === null)));
+const partial = await eliminate(six, agents[0], 12);
+assert.equal(partial.winner, null);
+assert.equal(partial.voteHistory[0].victimRole, '卧底');
+const won = await eliminate(six, agents[1], 13);
+assert.equal(won.winner, '平民');
+assert.equal(won.players.filter(p => p.spy).length, 2);
+assert.equal((await party('reset', card(uc, 14))).spyCount, 1);
+for (const name of ['庚', '辛', '壬']) roster.push(await party('join', { code: uc.code, name }));
+await party('start', { ...card(uc, 15), spyCount: 3, mode: 'blank' });
+const nine = await readAll();
+assert.equal(nine.filter(p => p.word === null).length, 3);
+for (let i = 0; i < 3; i++) {
+  const step = await eliminate(nine, nine.find(p => p.word !== null), 16 + i);
+  assert.equal(step.winner, i === 2 ? '卧底' : null);
+}
+await party('reset', card(uc, 19));
+await party('kick', { ...card(uc, 20), target: round[1].me });
 assert.ok((await party('read', card(round[1]))).error);
-assert.ok((await party('close', card(uc, 11))).left);
+assert.ok((await party('close', card(uc, 20))).left);
 assert.equal((await handler(new Request('https://example.invalid', { method: 'POST' }))).status, 401);
 assert.equal((await handler(new Request('https://example.invalid', { method: 'OPTIONS' }))).status, 204);
 assert.equal(

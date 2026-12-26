@@ -97,7 +97,7 @@ async function admit(
  select enabled,maintenance,locked,due,max_rooms,max_players,max_events,allowed,source_header,
    case when allowed and $2<>'create' then
      case when $5='party' then
-       (select jsonb_build_object('phase',phase,'turn',turn,'spy',spy)
+       (select jsonb_build_object('phase',phase,'turn',turn,'spies',array_prepend(spy,extra_spies))
          from playbox_private.rooms where code=$7 and expires>now() for update)
      else
        (select jsonb_build_object('players',players) from public.rooms where room_code=$7 for update)

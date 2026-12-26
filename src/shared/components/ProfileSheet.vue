@@ -3,7 +3,7 @@
     <view class="ink-box wx-sheet-card" @tap.stop>
       <!-- #ifdef MP-WEIXIN -->
       <view class="wx-sheet-head">
-        <text class="wx-sheet-title">获取微信头像和昵称</text>
+        <text class="wx-sheet-title">{{ heading || '获取微信头像和昵称' }}</text>
         <view class="wx-sheet-close" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc"> 计分板和谁是卧底共用本机名片。保存后用于下次入座。 </text>
@@ -31,11 +31,11 @@
       <!-- #endif -->
       <!-- #ifndef MP-WEIXIN -->
       <view class="wx-sheet-head">
-        <text class="wx-sheet-title">设置我的玩家名片</text>
+        <text class="wx-sheet-title">{{ heading || '设置我的玩家名片' }}</text>
         <view class="wx-sheet-close" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc">
-        计分板和谁是卧底共用本机名片。点击头像可换图，保存后用于下次入座。
+        {{ inviteCode ? '即将加入房间 ' + inviteCode + '，其他玩家会看到你的昵称和头像。' : '计分板和谁是卧底共用本机名片。点击头像可换图，保存后用于下次入座。' }}
       </text>
 
       <view class="wx-sheet-row">
@@ -76,20 +76,23 @@
           hover-class="ink-btn-hover"
           @tap="onConfirmWechatAuth"
         >
-          {{ !starting ? '保存名片' : '确认并开局' }}
+          {{ inviteCode ? '确认并加入' : starting ? '确认并开局' : '保存名片' }}
         </view>
       </view>
     </view>
   </view>
 </template>
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { writeStorage } from '@/shared/utils/storage';
 import { useAppStore } from '@/shared/stores/app';
 import { triggerVibrate } from '@/shared/utils/audio';
 import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
 
-defineProps<{ starting?: boolean }>();
+const props = defineProps<{ starting?: boolean; inviteCode?: string; welcome?: boolean }>();
+const heading = computed(() => props.inviteCode ? '进房前确认昵称' : props.welcome ? '先取个昵称吧' : '');
+writeStorage('playbox_profile_prompted_v1', true);
 const emit = defineEmits<{ (event: 'close' | 'skip' | 'saved'): void }>();
 const appStore = useAppStore();
 const authNickname = ref(appStore.nickname === '我' ? '' : appStore.nickname);
@@ -151,6 +154,8 @@ function onRerollAuthProfile() {
 }
 
 .wx-sheet-card {
+  max-height: 95vh;
+  overflow-y: auto;
   width: 100%;
   max-width: 540px;
   box-sizing: border-box;

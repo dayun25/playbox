@@ -208,6 +208,7 @@ alter table playbox_private.rooms add column if not exists game_mode text not nu
   check (game_mode in ('classic','informed','blank'));
 alter table playbox_private.seats add column if not exists avatar text not null default '';
 alter table playbox_private.rooms
+  add column if not exists extra_spies uuid[] not null default '{}',
   add column if not exists reveal_votes boolean not null default false,
   add column if not exists vote_history jsonb not null default '[]'::jsonb;
 
@@ -226,15 +227,16 @@ begin
     'code',c,'phase',g.phase,'turn',g.turn,'notice',g.notice,'winner',g.winner,
     'me',caller.id,'ticket',caller.ticket,'mode',g.game_mode,
     'revealVotes',g.reveal_votes,'voteHistory',g.vote_history,
+    'spyCount',1+cardinality(g.extra_spies),
     'myRole',case when g.phase='playing' and g.game_mode='informed' then
-      case when caller.id=g.spy then 'spy' else 'civilian' end end,
-    'word',case when caller.id=g.spy then g.odd_word else g.common_word end,
+      case when caller.id=g.spy or caller.id=any(g.extra_spies) then 'spy' else 'civilian' end end,
+    'word',case when caller.id=g.spy or caller.id=any(g.extra_spies) then g.odd_word else g.common_word end,
     'players',(
       select jsonb_agg(jsonb_build_object(
         'id',p.id,'name',p.name,'avatar',p.avatar,'host',p.host,'alive',p.alive,'voted',p.vote is not null,
         'word',case when g.phase='finished' then
-          case when p.id=g.spy then g.odd_word else g.common_word end end,
-        'spy',case when g.phase='finished' then p.id=g.spy end
+          case when p.id=g.spy or p.id=any(g.extra_spies) then g.odd_word else g.common_word end end,
+        'spy',case when g.phase='finished' then p.id=g.spy or p.id=any(g.extra_spies) end
       ) order by p.joined,p.id)
       from playbox_private.seats p where p.room=g.code
     )

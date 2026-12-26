@@ -32,14 +32,14 @@ interface Seat {
 interface Room {
   phase: string;
   turn: number;
-  spy: string | null;
+  spies: string[];
 }
 
 function castVote(
   q: Query,
   code: string,
   players: Seat[],
-  spy: string | null,
+  spies: string[],
   me: Seat,
   target: unknown,
 ) {
@@ -54,7 +54,10 @@ function castVote(
   const top = Math.max(...totals.values());
   const leaders = alive.filter((p) => totals.get(p.id) === top);
   const victim = leaders.length === 1 ? leaders[0] : null;
-  const winner = victim?.id === spy ? '平民' : victim && alive.length <= 3 ? '卧底' : null;
+  const remaining = alive.filter(p => p !== victim);
+  const spyCount = remaining.filter(p => spies.includes(p.id)).length;
+  const winner = !victim ? null : !spyCount ? '平民' : spyCount * 2 >= remaining.length ? '卧底' : null;
+  const victimRole = victim ? (spies.includes(victim.id) ? '卧底' : '平民') : null;
   // The snapshot already carries notice. Keep it readable for older clients.
   const displayName = (p: Seat) => p.name.replace(/[\r\n]+/g, ' ');
   const outcome = victim ? displayName(victim) + ' 出局' : '最高票平局，讨论后重新投票';
@@ -79,7 +82,7 @@ function castVote(
     notice,
     winner,
     winner ? 'finished' : 'playing',
-    JSON.stringify({ outcome, winner, tally }),
+    JSON.stringify({ outcome, victimRole, winner, tally }),
     JSON.stringify(ballots),
   );
 }
@@ -171,33 +174,40 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       writes.push(q('update playbox_private.seats set alive=true,vote=null where room=$1', code));
       writes.push(
         q(
-          "update playbox_private.rooms set phase='waiting',game_mode='classic',turn=turn+1,spy=null,common_word=null,odd_word=null,notice='',winner=null,reveal_votes=false,vote_history='[]' where code=$1",
+          "update playbox_private.rooms set phase='waiting',game_mode='classic',turn=turn+1,spy=null,extra_spies='{}',common_word=null,odd_word=null,notice='',winner=null,reveal_votes=false,vote_history='[]' where code=$1",
           code,
         ),
       );
       break;
     case 'start': {
       check(room.phase === 'waiting' && players.length >= 4, '等待室满 4 人才能开始');
+      const count = req.spyCount === undefined ? 1 : req.spyCount;
+      const max = players.length >= 9 ? 3 : players.length >= 6 ? 2 : 1;
+      check(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= max,
+        '当前人数可选 1～' + max + ' 名卧底');
+      const pool = players.map(p => p.id);
+      const spies = Array.from({ length: count }, () => pool.splice(pick(pool.length), 1)[0]);
       const mode = req.mode === undefined ? 'classic' : req.mode;
       check(mode === 'classic' || mode === 'informed' || mode === 'blank', '请选择有效的游戏模式');
       const pair = dealPair(req),
         side = pick(2);
       writes.push(
         q(
-          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4,game_mode=$5,reveal_votes=$6,vote_history='[]' where code=$1",
+          "update playbox_private.rooms set phase='playing',turn=turn+1,common_word=$2,odd_word=$3,spy=$4,game_mode=$5,reveal_votes=$6,vote_history='[]',extra_spies=$7::text::uuid[] where code=$1",
           code,
           pair[side],
           mode === 'blank' ? null : pair[1 - side],
-          players[pick(players.length)].id,
+          spies[0],
           mode,
           req.revealVotes === true,
+          '{' + spies.slice(1).join(',') + '}',
         ),
       );
       break;
     }
     case 'vote':
       check(room.phase === 'playing', '当前不能投票');
-      writes.push(castVote(q, code, players, room.spy, me, req.target));
+      writes.push(castVote(q, code, players, room.spies, me, req.target));
       break;
     default:
       check(false, '未知操作');

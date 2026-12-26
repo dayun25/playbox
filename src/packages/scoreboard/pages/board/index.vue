@@ -1,5 +1,8 @@
 <template>
-  <view class="board-page">
+  <view v-if="invitation" class="board-page">
+    <ProfileSheet :invite-code="invitation.code" @saved="acceptInvite" @close="cancelInvite" />
+  </view>
+  <view v-else class="board-page">
     <!-- 顶部栏 -->
     <view class="top-bar">
       <view class="top-left">
@@ -771,6 +774,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import ProfileSheet from '@/shared/components/ProfileSheet.vue';
 import { onHide, onLoad, onShareAppMessage, onShow, onUnload } from '@dcloudio/uni-app';
 import { useAppStore } from '@/shared/stores/app';
 import { triggerVibrate } from '@/shared/utils/audio';
@@ -892,7 +896,40 @@ const transferPreviewText = computed(() => {
   return `${fromNames} 各扣 ${formatScoreNumber(amt)} → ${toName} 得 +${formatScoreNumber(total)}`;
 });
 
-onLoad(async (options) => {
+const invitation = ref<{ code: string; hint?: 'cloud' | 'lan'; fallbackSnap?: string }>();
+function cancelInvite() {
+  safeNavigateBack('/packages/scoreboard/pages/lobby/index');
+}
+async function acceptInvite() {
+  if (!invitation.value) return;
+  const { code, hint, fallbackSnap } = invitation.value;
+  invitation.value = undefined;
+  uni.showLoading({ title: `加入房间 ${code}…` });
+  const res = await store.joinRoomAuto(code, hint, fallbackSnap);
+  uni.hideLoading();
+  if (!res.ok) {
+    uni.showToast({ title: res.message || '房间不存在', icon: 'none' });
+    cancelInvite();
+    return;
+  }
+  if (res.usedFallback && res.message) {
+    uni.showToast({ title: res.message, icon: 'none', duration: 2400 });
+  }
+  // 重复进入同一房间时，浏览器已自动识别 myPlayerId，不弹窗、不重复建人
+  if (!myPlayerId.value) {
+    if (appStore.hasWechatProfile) {
+      const result = store.joinOrUpdateSelfProfile({
+        nickname: appStore.nickname,
+        avatarUrl: appStore.avatarUrl
+      });
+      if (result.ok) uni.showToast({ title: `已以「${appStore.nickname}」身份加入`, icon: 'none' });
+    } else {
+      openWechatClaimModal();
+    }
+  }
+}
+
+onLoad((options) => {
   const incomingRoom = options?.roomCode || options?.room || options?.r;
   const current = store.currentRoom;
   if (current && (incomingRoom || options?.snapshot || (options?.id && options.id !== current.id))) {
@@ -910,29 +947,7 @@ onLoad(async (options) => {
         ? options.syncMode
         : undefined;
     const fallbackSnap = options.snapshot ? String(options.snapshot) : undefined;
-    uni.showLoading({ title: `加入房间 ${code}…` });
-    const res = await store.joinRoomAuto(code, hint, fallbackSnap);
-    uni.hideLoading();
-    if (!res.ok) {
-      uni.showToast({ title: res.message || '房间不存在', icon: 'none' });
-      return;
-    }
-    if (res.usedFallback && res.message) {
-      uni.showToast({ title: res.message, icon: 'none', duration: 2400 });
-    }
-    // 重复进入同一房间时，浏览器已自动识别 myPlayerId，不弹窗、不重复建人
-    if (!myPlayerId.value) {
-      if (appStore.hasWechatProfile) {
-        // 本浏览器之前已经设过昵称/头像，直接静默自动加入本局
-        const result = store.joinOrUpdateSelfProfile({
-          nickname: appStore.nickname,
-          avatarUrl: appStore.avatarUrl
-        });
-        if (result.ok) uni.showToast({ title: `已以「${appStore.nickname}」身份加入`, icon: 'none' });
-      } else {
-        openWechatClaimModal();
-      }
-    }
+    invitation.value = { code, hint, fallbackSnap };
     return;
   }
 
@@ -962,7 +977,7 @@ onLoad(async (options) => {
 });
 
 onShow(() => {
-  if (store.activeSession) {
+  if (!invitation.value && store.activeSession) {
     store.connectLiveSync();
   }
 });

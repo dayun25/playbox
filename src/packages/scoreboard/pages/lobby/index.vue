@@ -193,6 +193,7 @@ import ProfileSheet from '@/shared/components/ProfileSheet.vue';
 import { computed, ref } from 'vue';
 import { onHide, onShareAppMessage, onShow, onUnload } from '@dcloudio/uni-app';
 import { useAppStore } from '@/shared/stores/app';
+import { readStorage } from '@/shared/utils/storage';
 import { triggerVibrate } from '@/shared/utils/audio';
 import { safeNavigateBack } from '@/shared/utils/platform';
 import { useScoreboardStore } from '../../store';
@@ -220,7 +221,7 @@ const nearbyLanRooms = ref<DiscoveredLanRoom[]>([]);
 let stopLanDiscovery: (() => void) | null = null;
 
 type PendingStartAction = 'profile' | 'local' | 'lan' | 'cloud';
-const showWechatAuth = ref(false);
+const showWechatAuth = ref(!store.currentRoom && !readStorage('playbox_profile_prompted_v1', false));
 const pendingAction = ref<PendingStartAction>('profile');
 
 onShow(() => {

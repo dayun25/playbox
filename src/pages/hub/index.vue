@@ -1,6 +1,6 @@
 <template>
   <view class="hub-page">
-    <ProfileSheet v-if="editingProfile" @close="editingProfile = false" @saved="editingProfile = false" />
+    <ProfileSheet v-if="editingProfile" :welcome="welcome" @close="closeProfile" @saved="closeProfile" />
     <!-- 顶部品牌栏与紧凑工具按钮（单屏直达核心工具） -->
     <view class="hub-header">
       <view class="brand-wrap">
@@ -274,6 +274,11 @@ const POLL_PRESETS = [
 
 const appStore = useAppStore();
 const editingProfile = ref(false);
+const welcome = ref(false);
+function closeProfile() {
+  welcome.value = false;
+  editingProfile.value = false;
+}
 const isCharadesOnly = IS_CHARADES_ONLY_RELEASE;
 const tools = TOOL_REGISTRY.filter((t) => t.enabled);
 
@@ -421,18 +426,23 @@ function handleIncomingRoomInvite(options?: Record<string, unknown>) {
     uni.navigateTo({
       url: `/packages/scoreboard/pages/board/index?${query.join('&')}`
     });
-    return;
+    return true;
   }
 
   if (snapshot) {
     uni.navigateTo({
       url: `/packages/scoreboard/pages/board/index?snapshot=${encodeURIComponent(snapshot)}`
     });
+    return true;
   }
 }
 
 onLoad((options) => {
-  handleIncomingRoomInvite(options as Record<string, unknown> | undefined);
+  const invited = handleIncomingRoomInvite(options as Record<string, unknown> | undefined);
+  if (!invited && !isCharadesOnly && !readStorage('playbox_profile_prompted_v1', false)) {
+    welcome.value = true;
+    editingProfile.value = true;
+  }
 });
 
 onShow(() => {

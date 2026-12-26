@@ -19,6 +19,8 @@ describe('聚会工具', () => {
   it('按本机设置显示出局身份，平票不提示身份', () => {
     const notice = '小明 出局';
     expect(voteResultText(notice, null, true)).toBe('小明 出局（平民）');
+    expect(voteResultText(notice, null, true, '卧底')).toBe('小明 出局（卧底）');
+    expect(voteResultText(notice, null, false, '卧底')).toBe(notice);
     expect(voteResultText(notice, '卧底', true)).toBe('小明 出局（平民）');
     expect(voteResultText(notice, '平民', true)).toBe('小明 出局（卧底）');
     expect(voteResultText(notice, '平民', false)).toBe(notice);
