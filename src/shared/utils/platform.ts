@@ -404,18 +404,20 @@ export function shareTextNative(payload: { title?: string; summary: string; url?
   }
 
   const fallbackCopy = () => {
+    const data = payload.url ? [text, payload.url].join('\n') : text;
+    const title = payload.url ? '已复制分享链接和说明' : '已复制，可直接发给好友';
     // #ifdef H5
     if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       void navigator.clipboard
-        .writeText(payload.url ? `${text}\n${payload.url}` : text)
+        .writeText(data)
         .then(() => {
-          uni.showToast({ title: '已复制战绩，可直接发给好友', icon: 'none' });
+          uni.showToast({ title, icon: 'none' });
         })
         .catch(() => {
           uni.setClipboardData({
-            data: text,
+            data,
             success() {
-              uni.showToast({ title: '已复制战绩，可直接发给好友', icon: 'none' });
+              uni.showToast({ title, icon: 'none' });
             }
           });
         });
@@ -424,9 +426,9 @@ export function shareTextNative(payload: { title?: string; summary: string; url?
     // #endif
 
     uni.setClipboardData({
-      data: text,
+      data,
       success() {
-        uni.showToast({ title: '已复制战绩，可直接发给好友', icon: 'none' });
+        uni.showToast({ title, icon: 'none' });
       }
     });
   };

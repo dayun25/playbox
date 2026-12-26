@@ -1,5 +1,5 @@
 <template>
-  <view class="table">
+  <view :key="room?.phase" class="table">
     <view class="bar"><view class="ink-btn" @tap="back">←</view>谁是卧底</view>
     <view v-if="error" class="warn">{{ error }}</view>
     <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
@@ -49,13 +49,20 @@
             <view class="label">房间码 · {{ self.name }}{{ self.host ? '（房主）' : '' }}</view>
             <view class="title tabular-nums">{{ room.code }}</view>
           </view>
-          <view class="ink-btn small" @tap="copyCode">复制</view>
+          <view class="ink-btn small" @tap="copyCode">复制码</view>
         </view>
         <view v-if="room.phase === 'waiting'" class="copy"
           >等待加入 · {{ room.players.length }} / 12 人</view
         >
         <view v-else-if="room.winner" class="title">{{ room.winner }}获胜！</view>
         <view v-else class="copy">剩余 {{ alive.length }} 人 · {{ votes }} 人已投票</view>
+        <!-- #ifdef H5 -->
+        <view
+          v-if="room.phase === 'waiting' && room.players.length < 12"
+          class="ink-btn action ink-btn-yellow"
+          @tap="inviteFriends"
+        >🔗 邀请好友进房</view>
+        <!-- #endif -->
         <view v-if="room.notice" class="label">{{ room.notice }}</view>
       </view>
       <block v-if="room.phase === 'playing'">
@@ -166,7 +173,8 @@ import ThemePicker from './ThemePicker.vue';
 import QuestionPicker from './QuestionPicker.vue';
 import { pollDelay } from '@/shared/utils/rpc';
 import { ref, computed } from 'vue';
-import { onShow, onHide, onUnload } from '@dcloudio/uni-app';
+import { shareTextNative } from '@/shared/utils/platform';
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
 import { requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
@@ -204,6 +212,10 @@ function selectTheme(value: string) {
   question.value = 0;
 }
 const code = ref('');
+onLoad((options) => {
+  const invite = String(options?.code ?? '');
+  if (/^\d{6}$/.test(invite)) code.value = invite;
+});
 const error = ref('');
 const pending = ref<Action>();
 const voteTarget = ref<string>();
@@ -282,6 +294,18 @@ function enter(create: boolean) {
   if (!create && !/^\d{6}$/.test(code.value)) return (error.value = '请输入 6 位房间码');
   void send(create ? 'create' : 'join');
 }
+// #ifdef H5
+function inviteFriends() {
+  if (!room.value) return;
+  const { code } = room.value;
+  const { origin, pathname } = window.location;
+  shareTextNative({
+    title: '谁是卧底 · 房间 ' + code,
+    summary: '一起来玩「谁是卧底」！房间码 ' + code + '，打开链接即可加入。',
+    url: origin + pathname + '#/packages/party/undercover?code=' + encodeURIComponent(code),
+  });
+}
+// #endif
 function copyCode() {
   if (room.value) uni.setClipboardData({ data: room.value.code });
 }
@@ -375,6 +399,14 @@ async function send(action: Action, target?: string) {
 </script>
 <style scoped>
 @import './table.css';
+/* #ifdef H5 */
+.table {
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+}
+/* #endif */
 .modes {
   margin-top: 12px;
 }
