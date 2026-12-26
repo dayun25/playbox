@@ -5,7 +5,7 @@
     <ProfileSheet v-if="editing" @saved="editing = false" @close="editing = false" />
     <block v-if="!room">
       <view class="ink-box panel hero">
-        <view class="label">🕵️　多人联机 · 4～12 人</view>
+        <view class="label">🕵️　4～12 人 · 每局 1 名卧底</view>
         <view class="title">谁拿到了不同的词？</view>
         <view class="copy">每人用自己的手机进房。轮流描述手里的词，讨论后投出卧底。</view>
       </view>
@@ -45,7 +45,7 @@
     <block v-else-if="self">
       <view v-if="room.notice && (room.winner || awaitingResultAck || !self.alive)" class="ink-box panel result" aria-live="polite">
         <view class="label">{{ room.winner ? '本局结束' : '上一轮投票已结束' }}</view>
-        <view class="title">{{ room.notice }}</view>
+        <view class="title">{{ resultText }}</view>
         <view v-if="room.winner" class="title">{{ room.winner }}获胜！</view>
         <block v-else-if="awaitingResultAck">
           <view class="copy">你的票已计入上一轮。请先讨论，再投下一轮。</view>
@@ -69,6 +69,15 @@
           >等待加入 · {{ room.players.length }} / 12 人</view
         >
         <view v-else-if="!room.winner && !awaitingResultAck" class="copy">剩余 {{ alive.length }} 人 · {{ votes }} 人已投票</view>
+        <view class="label lineup">
+          {{ room.phase === 'waiting' ? '每局 1 名卧底，其余为平民' : '本局 1 名卧底 · ' + (room.players.length - 1) + ' 名平民' }}
+        </view>
+        <view class="line preference">
+          <view class="grow label">出局身份提示（仅本机）</view>
+          <view class="ink-btn small" :class="{ 'ink-btn-yellow': showRole }" @tap="toggleRole">
+            {{ showRole ? '显示 ✓' : '隐藏' }}
+          </view>
+        </view>
         <!-- #ifdef H5 -->
         <view
           v-if="room.phase === 'waiting' && room.players.length < 12"
@@ -76,7 +85,7 @@
           @tap="inviteFriends"
         >🔗 邀请好友进房</view>
         <!-- #endif -->
-        <view v-if="room.notice && canVote" class="label">上轮结果 · {{ room.notice }}</view>
+        <view v-if="room.notice && canVote" class="label">上轮结果 · {{ resultText }}</view>
       </view>
       <block v-if="room.phase === 'playing'">
         <view class="hint">{{ selectedMode.name }}模式 · {{ selectedMode.info }}</view>
@@ -185,6 +194,7 @@ import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { back, usePrivateCard } from './table';
 import { requestRoom, type GameMode, type Room, type Session, type Seat, type Action } from './room';
+import { voteResultText } from './voteResult';
 const key = 'party_undercover_v1';
 const saved = ref(readStorage<Session | null>(key, null));
 const seatsKey = 'party_seats_v1';
@@ -195,6 +205,15 @@ const room = ref<Room>();
 const self = computed(() => room.value?.players.find((p) => p.id === room.value?.me));
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
 const votes = computed(() => alive.value.filter((p) => p.voted).length);
+const roleKey = 'party_show_eliminated_role_v1';
+const showRole = ref(readStorage<boolean>(roleKey, true));
+function toggleRole() {
+  showRole.value = !showRole.value;
+  writeStorage(roleKey, showRole.value);
+}
+const resultText = computed(() =>
+  room.value ? voteResultText(room.value.notice, room.value.winner, showRole.value) : '',
+);
 const acknowledgedTurn = ref<number>();
 const awaitingResultAck = computed(() =>
   room.value?.phase === 'playing' && !!room.value.notice && self.value?.alive &&
@@ -415,6 +434,13 @@ async function send(action: Action, target?: string) {
 </script>
 <style scoped>
 @import './table.css';
+.lineup {
+  margin-top: 8px;
+  font-size: 16px;
+}
+.preference {
+  margin: 12px 0;
+}
 .result {
   background: var(--accent-yellow);
   text-align: center;

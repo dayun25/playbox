@@ -1,10 +1,20 @@
 import { themes, questionsPerTheme, questionGroups } from '@/packages/party/topics';
+import { voteResultText } from '@/packages/party/voteResult';
 import { decks } from '../supabase/functions/playbox/decks';
 import { describe, expect, it } from 'vitest';
 import { stories, soupThemes, storyIds, restoreOrder } from '@/packages/party/stories';
 import { avatarSource, makeAvatarDataUri, partyAvatar, PRESET_AVATARS } from '@/shared/utils/avatars';
 
 describe('聚会工具', () => {
+  it('按本机设置显示出局身份，平票不提示身份', () => {
+    const notice = '小明 出局';
+    expect(voteResultText(notice, null, true)).toBe('小明 出局（平民）');
+    expect(voteResultText(notice, '卧底', true)).toBe('小明 出局（平民）');
+    expect(voteResultText(notice, '平民', true)).toBe('小明 出局（卧底）');
+    expect(voteResultText(notice, '平民', false)).toBe(notice);
+    const tie = '最高票平局，讨论后重新投票';
+    expect(voteResultText(tie, null, true)).toBe(tie);
+  });
   it('每个主题一百道完整的海龟汤，标题、汤面、提示和汤底均不重复', () => {
     expect(soupThemes).toHaveLength(4);
     expect(stories).toHaveLength(400);
