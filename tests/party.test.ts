@@ -45,7 +45,7 @@ describe('聚会工具', () => {
     expect(isOlderSnapshot(current, { ...missing, turn: 4 })).toBe(false);
     expect(isOlderSnapshot(current, { ...current, players: [...current.players].reverse() })).toBe(false);
   });
-  it('按本机设置显示出局身份，平票不提示身份', () => {
+  it('按房间规则显示出局身份，平票不提示身份', () => {
     const notice = '小明 出局';
     expect(voteResultText(notice, null, true)).toBe('小明 出局（平民）');
     expect(voteResultText(notice, null, true, '卧底')).toBe('小明 出局（卧底）');

@@ -8,7 +8,7 @@ const PRECACHE_URLS = [
   './icons/icon-192.png',
   './static/audio/countdown.wav',
   './static/audio/correct.wav',
-  './static/audio/skip.wav',
+  './static/audio/skip.wav?v=2',
   './static/audio/tick.wav',
   './static/audio/finish.wav'
 ];

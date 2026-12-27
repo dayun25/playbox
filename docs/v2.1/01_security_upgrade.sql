@@ -294,7 +294,7 @@ begin
   select coalesce(jsonb_object_agg(id::text,case when last_seen < now()-interval '90 seconds'
     then 'offline' else 'away' end),'{}'::jsonb) into presence
     from playbox_private.seats where room=c and alive and last_seen < now()-interval '45 seconds';
-  snapshot_tag:=md5(snapshot_tag||':'||revision::text||':'||presence::text);
+  snapshot_tag:=md5('v11:'||snapshot_tag||':'||revision::text||':'||presence::text);
   if req->>'etag'=snapshot_tag then return '{"unchanged":true}'; end if;
   if req->>'rosterTag'=roster_tag and room_phase='playing' and req->>'baseTurn'=room_turn::text then
     return jsonb_build_object('etag',snapshot_tag,'turn',room_turn,'rosterTag',roster_tag,
@@ -302,7 +302,8 @@ begin
       (select jsonb_agg(id order by joined,id) from playbox_private.seats where room=c and vote is not null),'[]'::jsonb));
   end if;
   -- Only extend a contiguous history from this deal. Reset/start advance turn without a ballot.
-  if req->>'historyLength' ~ '^[0-9]{1,6}$' and req->>'baseTurn' ~ '^[0-9]{1,8}$' then
+  -- Return the whole history on finish so previously hidden roles are revealed.
+  if room_phase='playing' and req->>'historyLength' ~ '^[0-9]{1,6}$' and req->>'baseTurn' ~ '^[0-9]{1,8}$' then
     select jsonb_array_length(vote_history) into history_len from playbox_private.rooms where code=c;
     if (req->>'baseTurn')::int-(req->>'historyLength')::int=room_turn-history_len
        and (req->>'historyLength')::int<=history_len and req->>'rosterTag'=roster_tag then
@@ -314,9 +315,11 @@ begin
     'code',c,'phase',g.phase,'turn',g.turn,'notice',g.notice,'winner',g.winner,
     'signal',case when to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null then g.sync_signal end,
     'me',caller.id,'ticket',caller.ticket,'mode',g.game_mode,
-    'revealVotes',g.reveal_votes,'voteHistory',case when history_base=0 then g.vote_history
-      else coalesce((select jsonb_agg(g.vote_history->i order by i)
-        from generate_series(history_base,history_len-1) i),'[]'::jsonb) end,
+    'revealVotes',g.reveal_votes,'voteHistory',case
+      when history_base=0 and (g.reveal_votes or g.phase='finished') then g.vote_history
+      else coalesce((select jsonb_agg(case when g.reveal_votes then g.vote_history->i
+        else (g.vote_history->i)-'victimRole'-'ballots' end order by i)
+        from generate_series(history_base,jsonb_array_length(g.vote_history)-1) i),'[]'::jsonb) end,
     'spyCount',1+cardinality(g.extra_spies),
     'myRole',case when g.phase='playing' and g.game_mode='informed' then
       case when caller.id=g.spy or caller.id=any(g.extra_spies) then 'spy' else 'civilian' end end,
@@ -328,7 +331,7 @@ begin
         'word',case when g.phase='finished' then
           case when p.id=g.spy or p.id=any(g.extra_spies) then g.odd_word else g.common_word end end,
         'spy',case when g.phase='finished' then p.id=g.spy or p.id=any(g.extra_spies) end,
-        'eliminatedRole',case when not p.alive and g.phase<>'waiting' then
+        'eliminatedRole',case when not p.alive and (g.phase='finished' or (g.phase='playing' and g.reveal_votes)) then
           case when p.id=g.spy or p.id=any(g.extra_spies) then '卧底' else '平民' end end
       ) order by p.joined,p.id)
       from playbox_private.seats p where p.room=g.code

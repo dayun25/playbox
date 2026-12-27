@@ -99,10 +99,12 @@ function main() {
       ],
       0.32
     ),
+    // Match the two short cues over the same 400 ms K-weighted window.
+    // Apply gain after the soft limiter to retain the original skip timbre.
     'skip.wav': synthesize(
       [{ start: 0, dur: 0.2, freq: 480, freqEnd: 290, gain: 0.55, harmonic: 0.12 }],
       0.22
-    ),
+    ).map(sample => sample * 1.6705),
     'tick.wav': synthesize(
       [{ start: 0, dur: 0.065, freq: 1180, freqEnd: 920, gain: 0.5, harmonic: 0.25 }],
       0.08

@@ -45,21 +45,23 @@ end $$;
 notify pgrst,'reload schema';
 commit;
 `;
-// Include the heartbeat-aware read RPC, but never change the deployment's lockdown mode.
-const profilePath = 'docs/v2.1/10_room_reliability.sql';
-const profileEnd = queryEnd;
-if (profileEnd <= queryStart) throw Error('Missing snapshot boundary');
-const profile = `-- Existing Edge installations only. Apply before updating playbox.
+// Existing 10 installations only need the new snapshot projection.
+const profilePath = 'docs/v2.1/11_room_disclosure.sql';
+const profileStart = blocks[0].indexOf('-- Projection only.', queryStart);
+const profileEnd = blocks[0].indexOf('-- Coarse heartbeat', profileStart);
+if (profileStart < queryStart || profileEnd <= profileStart) throw Error('Missing snapshot boundary');
+const profile = `-- Requires 10_room_reliability.sql. Only replaces the room projection.
 begin;
 set local lock_timeout='5s';
 do $$ begin
- if to_regprocedure('playbox_private.snapshot(jsonb)') is null then
-   raise exception '请先检查现有 01 或 01B 的安装状态';
+ if to_regprocedure('playbox_private.snapshot(jsonb)') is null or
+    to_regprocedure('playbox_private.bump_party_revision()') is null then
+   raise exception '请先执行 10_room_reliability.sql';
  end if;
 end $$;
-` + blocks[0].slice(queryStart, profileEnd) + 'commit;\n';
+` + blocks[0].slice(profileStart, profileEnd) + 'commit;\n';
 if (process.argv.includes('--check')) {
-  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 10');
+  if (readFileSync(profilePath, 'utf8').replace(/\r/g, '') !== profile) throw Error('Rebuild 11');
 } else writeFileSync(profilePath, profile);
 const patch = 'docs/v2.1/01B_edge_bridge.sql';
 if (process.argv.includes('--check')) {

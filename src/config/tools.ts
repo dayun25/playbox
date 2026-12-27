@@ -66,6 +66,6 @@ export const TOOL_REGISTRY: ToolManifest[] = [
     badge: '离线可玩',
     entryPath: '/packages/party/soup',
     orientation: 'portrait',
-    enabled: !IS_CHARADES_ONLY_RELEASE
+    enabled: false
   }
 ];

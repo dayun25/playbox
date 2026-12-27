@@ -112,6 +112,8 @@ await db.exec(`alter table playbox_private.seats drop column last_seen;
   alter table playbox_private.rooms drop column sync_revision, drop column roster_revision`);
 await stage('10_room_reliability');
 await stage('10_room_reliability');
+await stage('11_room_disclosure');
+await stage('11_room_disclosure');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -385,19 +387,27 @@ assert.equal(agents[0].word, agents[1].word);
 assert.ok(six.every(p => p.spyCount === 2 && !p.spies && p.players.every(s => s.spy === null)));
 const partial = await eliminate(six, agents[0], 12);
 assert.equal(partial.winner, null);
-assert.equal(partial.voteHistory[0].victimRole, '卧底');
-assert.equal(partial.players.find(p => p.id === agents[0].me).eliminatedRole, '卧底');
+for (const view of [partial, ...await readAll()]) {
+  assert.ok(!('victimRole' in view.voteHistory[0]) && !('ballots' in view.voteHistory[0]));
+  assert.ok(view.players.every(p => !p.eliminatedRole));
+}
 assert.ok(partial.players.filter(p => p.alive).every(p => !p.eliminatedRole && p.spy === null));
 const won = await eliminate(six, agents[1], 13);
 assert.equal(won.winner, '平民');
+const recap = await party('read',{...card(uc), rosterTag:partial.rosterTag, baseTurn:13, historyLength:1});
+assert.equal(recap.historyBase,0);
+assert.deepEqual(recap.voteHistory.map(r=>r.victimRole),['卧底','卧底']);
+assert.ok(recap.voteHistory.every(r=>!r.ballots));
 assert.equal(won.players.filter(p => p.spy).length, 2);
 assert.equal((await party('reset', card(uc, 14))).spyCount, 1);
 for (const name of ['庚', '辛', '壬']) roster.push(await party('join', { code: uc.code, name }));
-await party('start', { ...card(uc, 15), spyCount: 'auto', mode: 'blank' });
+await party('start', { ...card(uc, 15), spyCount: 'auto', mode: 'blank', revealVotes:true });
 const nine = await readAll();
 assert.equal(nine.filter(p => p.word === null).length, 3);
 for (let i = 0; i < 3; i++) {
   const step = await eliminate(nine, nine.find(p => p.word !== null), 16 + i);
+  assert.equal(step.voteHistory[i].victimRole,'平民');
+  assert.equal(step.voteHistory[i].ballots.length,9-i);
   assert.ok(step.players.filter(p => !p.alive).every(p => p.eliminatedRole === '平民'));
   assert.equal(step.winner, i === 2 ? '卧底' : null);
 }

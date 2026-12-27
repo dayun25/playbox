@@ -78,12 +78,6 @@
         <view class="label lineup">
           {{ room.phase === 'waiting' ? (room.spyCount ? '卧底人数由房主发牌前选择' : '每局 1 名卧底，其余为平民') : '本局 ' + (room.spyCount || 1) + ' 名卧底 · ' + (room.players.length - (room.spyCount || 1)) + ' 名平民' }}
         </view>
-        <view class="line preference">
-          <view class="grow label">出局身份提示（仅本机）</view>
-          <view class="ink-btn small" :class="{ 'ink-btn-yellow': showRole }" @tap="toggleRole">
-            {{ showRole ? '显示 ✓' : '隐藏' }}
-          </view>
-        </view>
         <!-- #ifdef H5 -->
         <view
           v-if="room.phase === 'waiting' && room.players.length < 12"
@@ -95,7 +89,7 @@
           <view class="label">上轮结果 · {{ resultText }}</view>
         </view>
         <view v-if="room.phase !== 'waiting' && room.voteHistory" class="hint">
-          {{ room.revealVotes ? '本局公开投票去向，每轮结束后可查看' : '本局匿名投票，只公布得票数' }}
+          {{ room.revealVotes ? '每轮公布出局身份和投票去向' : '匿名投票 · 身份在终局揭晓' }}
         </view>
       </view>
       <view v-if="history.length" class="ink-box panel history">
@@ -107,7 +101,7 @@
           <view v-if="!room.voteHistory" class="hint">仅记录本次进房后收到的结果</view>
           <view v-for="(round, i) in history" :key="i" class="round">
             <view class="label">{{ room.voteHistory ? '第 ' + (history.length - i) + ' 轮' : '记录 ' + (history.length - i) }}</view>
-            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole || !!room.winner, round.victimRole) }}</view>
+            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole, round.victimRole) }}</view>
             <view v-if="round.retired" class="hint">本轮中止，以下为中止时的票数</view>
             <view v-for="(entry, j) in round.rows" :key="j" class="tally-row">{{ entry }}</view>
             <view v-if="round.ballots?.length" class="directions">
@@ -222,13 +216,13 @@
           </block>
           <block v-if="room.voteHistory">
             <view class="line">
-              <view class="label grow">公开谁投了谁</view>
+              <view class="label grow">公开出局身份和投票去向</view>
               <view class="ink-btn small" :class="{ 'ink-btn-yellow': revealVotes }"
                 @tap="pending !== 'start' && (revealVotes = !revealVotes)">
                 {{ revealVotes ? '已开启 ✓' : '已关闭' }}
               </view>
             </view>
-            <view class="hint">开启后，全员可在每轮结束后查看投票去向。发牌后不能更改。</view>
+            <view class="hint">开启后，每轮全员可见出局者身份和谁投了谁。关闭时只公布出局者和票数，终局揭晓身份。发牌后锁定。</view>
           </block>
           <view class="label">房主选题 · 每个主题 {{ questionsPerTheme }} 组</view>
           <ThemePicker :items="themes" :selected="theme" @pick="selectTheme" />
@@ -296,12 +290,7 @@ const unvoted = computed(() => alive.value.filter(p => !p.voted).map(p => p.name
 const absent = computed(() => alive.value.filter(p =>
   !p.host && !p.voted && room.value?.presence?.[p.id] === 'offline'));
 const latestRound = computed(() => room.value?.voteHistory?.slice(-1)[0]);
-const roleKey = 'party_show_eliminated_role_v1';
-const showRole = ref(readStorage<boolean>(roleKey, true));
-function toggleRole() {
-  showRole.value = !showRole.value;
-  writeStorage(roleKey, showRole.value);
-}
+const showRole = computed(() => !!room.value?.revealVotes || room.value?.phase === 'finished');
 const ballot = computed(() => splitVoteNotice(room.value?.notice || ''));
 const resultText = computed(() =>
   room.value ? voteResultText(ballot.value.outcome, room.value.winner, showRole.value,
@@ -674,9 +663,6 @@ async function send(action: Action, target?: string, force = false, name?: strin
 .lineup {
   margin-top: 8px;
   font-size: 16px;
-}
-.preference {
-  margin: 12px 0;
 }
 .result {
   background: var(--accent-yellow);

@@ -16,10 +16,14 @@ function getAudioBase(): string {
   // #endif
 }
 
+let skipVersion = '';
+// #ifdef H5
+skipVersion = '?v=2';
+// #endif
 const SOUND_FILES: Record<SoundName, string> = {
   countdown: `${getAudioBase()}countdown.wav`,
   correct: `${getAudioBase()}correct.wav`,
-  skip: `${getAudioBase()}skip.wav`,
+  skip: `${getAudioBase()}skip.wav${skipVersion}`,
   tick: `${getAudioBase()}tick.wav`,
   finish: `${getAudioBase()}finish.wav`
 };
