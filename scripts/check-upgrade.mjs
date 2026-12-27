@@ -90,6 +90,7 @@ if (from01) {
 await stage(migration);
 await stage(migration);
 // Reproduce an installed Edge project before the profile extension.
+await db.exec('drop trigger party_seat_changed on playbox_private.seats; drop trigger party_revision on playbox_private.rooms');
 await db.exec('alter table playbox_private.seats drop column avatar; alter table playbox_private.rooms drop column game_mode');
 await stage('06_party_profile');
 await stage('06_party_profile');
@@ -107,6 +108,10 @@ await db.exec(`
 `);
 await stage('09_room_sync');
 await stage('09_room_sync');
+await db.exec(`alter table playbox_private.seats drop column last_seen;
+  alter table playbox_private.rooms drop column sync_revision, drop column roster_revision`);
+await stage('10_room_reliability');
+await stage('10_room_reliability');
 await stage('02_verify');
 assert.deepEqual(await baseline(), old);
 await db.exec('set role anon');
@@ -187,6 +192,7 @@ const events = [
 for (let i = 0; i < 2; i++) {
   const res = await call('push', { code, events, ticket: member.ticket });
   assert.ok(!res.error, JSON.stringify(res));
+  assert.deepEqual(res.acceptedIds, events.map(e=>e.id));
 }
 // If the last item conflicts, neither the earlier item nor the optimistic success counter may survive.
 const mixed = await call('push', {
@@ -200,6 +206,10 @@ const mixed = await call('push', {
 assert.match(mixed.error, /冲突/);
 const pulled = await call('sync', { code, ticket: host.ticket });
 assert.deepEqual(pulled.events, events);
+assert.equal(pulled.version,afterEdit.version+1,'one batch and its duplicate must signal exactly once');
+assert.equal(pulled.archived, false);
+assert.ok((await call('archive',{code,ticket:member.ticket,version:pulled.version})).error);
+assert.ok((await call('archive',{code,ticket:host.ticket,version:pulled.version-1})).error);
 assert.equal(
   (await call('sync', { code, ticket: host.ticket, version: pulled.version })).unchanged,
   true,
@@ -213,6 +223,12 @@ assert.ok(
     })
   ).error,
 );
+const last = await call('sync',{code,ticket:host.ticket});
+const archived = await call('archive',{code,ticket:host.ticket,version:last.version});
+assert.equal(archived.archived,true);
+assert.ok((await call('push',{code,ticket:host.ticket,events:[{...events[0],id:'too_late'}]})).error);
+assert.equal((await call('sync',{code,ticket:host.ticket})).events.length,last.events.length);
+assert.equal((await call('reopen',{code,ticket:host.ticket,version:archived.version})).archived,false);
 const uc = await call('create', { name: '房主', avatar: 'preset:12' }, 'play_undercover');
 assert.ok(uc.ticket, JSON.stringify(uc));
 assert.match((await call('join', { code: uc.code, name: '房主' }, 'play_undercover')).error, /昵称/);
@@ -262,7 +278,7 @@ for (let i = 0; i < 4; i++) {
   const ack = await party('vote', i === 0 ? { ...vote, rosterTag: cached.rosterTag } : vote);
   if (i === 0) {
     assert.deepEqual(ack.votedIds, [uc.me]);
-    assert.deepEqual(Object.keys(ack).sort(), ['etag','rosterTag','turn','votedIds']);
+    assert.deepEqual(Object.keys(ack).sort(), ['etag','presence','revision','rosterTag','turn','votedIds']);
     assert.deepEqual(await party('read', cached), ack);
     assert.deepEqual(await party('read', { ...cached, etag: ack.etag }), { unchanged: true });
   }

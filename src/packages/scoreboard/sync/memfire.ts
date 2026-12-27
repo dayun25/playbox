@@ -18,6 +18,9 @@ interface Access {
   signal: string;
 }
 interface Page extends Access {
+  archived?: boolean;
+  ok?: boolean;
+  acceptedIds?: string[];
   playersTag?: string;
   meta: CloudRoomMeta;
   events: ScoreEvent[];
@@ -39,7 +42,7 @@ function save(cfg: MemfireConfig, code: string, p: Page) {
     throw new Error('服务返回数据不完整');
   writeStorage(key(cfg.url, code), { ticket, host, accessId, signal });
   if (access(cfg, code)?.ticket !== ticket) throw new Error('凭证保存失败，请检查本机存储空间');
-  p.meta.management = { host, accessId, memberId: p.memberId };
+  p.meta.management = { host, accessId, memberId: p.memberId, archived:p.archived, version:p.version };
 }
 // Keep the metadata envelope small. The server preserves any omitted existing avatars.
 function compactMeta(
@@ -125,7 +128,9 @@ export function createMemfireAdapter(): RoomSyncAdapter {
     while (p.more) {
       const prev = p.cursor;
       p = await call(cfg, code, 'sync', { after: prev });
-      if (p.more && p.cursor <= prev) throw new Error('分页游标异常');
+      // A full 100-row page advertises "more" even when it ends exactly at the head.
+      if (p.cursor < prev || (p.cursor === prev && (p.more || p.events.length)) ||
+          (p.cursor > prev && !p.events.length)) throw new Error('分页游标异常');
       events.push(...p.events);
     }
     return { ...p, version: firstVersion, events };
@@ -136,17 +141,25 @@ export function createMemfireAdapter(): RoomSyncAdapter {
     // Conservative 3-byte estimate for each UTF-16 unit, leaving room for the envelope.
     let batch: ScoreEvent[] = [],
       size = 0;
+    async function pushBatch() {
+      const ack = await call(cfg, code, 'push', { events: batch });
+      // Pre-upgrade functions only return ok after confirming the entire transaction.
+      if (ack.ok !== true || (ack.acceptedIds !== undefined &&
+          (!Array.isArray(ack.acceptedIds) || ack.acceptedIds.length !== batch.length ||
+           batch.some((event, i) => ack.acceptedIds![i] !== event.id))))
+        throw new Error('服务器未确认整批流水，将按原编号重试');
+    }
     for (const e of events) {
       const length = JSON.stringify(e).length * 3;
       if (batch.length && (size + length > 56000 || batch.length === 50)) {
-        await call(cfg, code, 'push', { events: batch });
+        await pushBatch();
         batch = [];
         size = 0;
       }
       batch.push(e);
       size += length;
     }
-    if (batch.length) await call(cfg, code, 'push', { events: batch });
+    if (batch.length) await pushBatch();
   }
   async function createRoom(session: ScoreSession) {
     const cfg = getMemfireConfig();
@@ -177,31 +190,39 @@ export function createMemfireAdapter(): RoomSyncAdapter {
       last = Date.now(),
       version = seed?.version;
     let timer: ReturnType<typeof setTimeout> | undefined, stop: (() => void) | undefined;
+    let due = Infinity;
     let pending: Promise<void> | undefined,
       again = false;
     function schedule(ms: number) {
-      if (closed) return;
+      if (closed || due <= Date.now() + ms) return;
+      due = Date.now() + ms;
       clearTimeout(timer);
       timer = setTimeout(() => {
+        due = Infinity;
         void pull().catch(() => {});
       }, ms);
     }
-    function pull(): Promise<void> {
+    function pull(rescan = false): Promise<void> {
+      if (closed) return Promise.reject(new Error('房间连接已关闭'));
       if (pending) {
+        // A manual audit must not return the result of an older in-flight poll.
+        if (rescan) return pending.catch(() => {}).then(() => pull(true));
         again = true;
         return pending;
       }
       clearTimeout(timer);
+      due = Infinity;
+      const started = Date.now();
       pending = (async () => {
         try {
-          const p = await read(cfg, code, cursor, version);
+          const p = rescan ? await read(cfg, code) : await read(cfg, code, cursor, version);
           if (closed) return;
           failures = 0;
           if (!p.unchanged) {
             last = Date.now();
-            h.onMetaUpdate(p.meta);
+            const applied = h.onMetaUpdate(p.meta);
             if (p.events.length) h.onEvents(p.events);
-            version = p.version;
+            version = applied === false ? undefined : p.version;
             cursor = p.cursor;
           }
           const signal = p.signal || seed?.signal;
@@ -232,16 +253,18 @@ export function createMemfireAdapter(): RoomSyncAdapter {
           schedule(
             again && !failures
               ? 250
-              : live && !failures
-                ? 30000
-                : pollDelay(Date.now() - last, failures),
+              : failures
+                ? pollDelay(Date.now() - last, failures)
+                : Math.max(250, (live ? 5000 : Math.min(5000, pollDelay(Date.now() - last))) -
+                    (Date.now() - started)),
           );
           again = false;
         }
       })();
       return pending;
     }
-    manual = pull;
+    const audit = () => pull(true);
+    manual = audit;
     activity = () => {
       last = Date.now();
       schedule(1200);
@@ -252,7 +275,7 @@ export function createMemfireAdapter(): RoomSyncAdapter {
       closed = true;
       clearTimeout(timer);
       stop?.();
-      if (manual === pull) {
+      if (manual === audit) {
         manual = undefined;
         activity = undefined;
       }
@@ -276,6 +299,10 @@ export function createMemfireAdapter(): RoomSyncAdapter {
       const cfg = getMemfireConfig();
       await call(cfg, code, 'leave');
       removeStorage(key(cfg.url, code));
+    },
+    async setArchived(code, archived, version) {
+      const p = await call(getMemfireConfig(), code, archived ? 'archive' : 'reopen', { version });
+      return p.meta;
     },
     notifyLocalActivity: () => activity?.(),
     async triggerManualSync() {

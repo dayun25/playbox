@@ -33,6 +33,11 @@ export function createCloudRouterAdapter(): RoomSyncAdapter {
       return true;
     },
     leaveRoom: async (code) => { await pick().leaveRoom?.(code); },
+    setArchived: async (code, archived, version) => {
+      const adapter = pick();
+      if (!adapter.setArchived) throw new Error('当前服务不支持归档');
+      return adapter.setArchived(code, archived, version);
+    },
     createRoom: (session) => pick().createRoom(session),
     fetchRoom: (roomCode, options) => pick().fetchRoom(roomCode, options),
     pushEvents: (roomCode, events, options) => pick().pushEvents(roomCode, events, options),

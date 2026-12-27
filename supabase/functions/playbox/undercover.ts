@@ -48,30 +48,35 @@ function castVote(
   check(uuid(target) && target !== me.id && alive.some((p) => p.id === target), '请选择其他在场玩家');
   me.vote = target;
   if (alive.some((p) => !p.vote))
-    return q('update playbox_private.seats set vote=$1 where id=$2', target, me.id);
+    return q('update playbox_private.seats set vote=$1,last_seen=clock_timestamp() where id=$2', target, me.id);
+  return settleRound(q, code, alive, spies, me.id);
+}
+
+function settleRound(q: Query, code: string, alive: Seat[], spies: string[], actor: string, retired?: Seat) {
   const totals = new Map<string, number>();
-  for (const p of alive) totals.set(p.vote!, (totals.get(p.vote!) || 0) + 1);
+  for (const p of alive) if (p.vote) totals.set(p.vote, (totals.get(p.vote) || 0) + 1);
   const top = Math.max(...totals.values());
   const leaders = alive.filter((p) => totals.get(p.id) === top);
-  const victim = leaders.length === 1 ? leaders[0] : null;
+  const victim = retired ?? (leaders.length === 1 ? leaders[0] : null);
   const remaining = alive.filter(p => p !== victim);
   const spyCount = remaining.filter(p => spies.includes(p.id)).length;
   const winner = !victim ? null : !spyCount ? '平民' : spyCount * 2 >= remaining.length ? '卧底' : null;
   const victimRole = victim ? (spies.includes(victim.id) ? '卧底' : '平民') : null;
   // The snapshot already carries notice. Keep it readable for older clients.
   const displayName = (p: Seat) => p.name.replace(/[\r\n]+/g, ' ');
-  const outcome = victim ? displayName(victim) + ' 出局' : '最高票平局，讨论后重新投票';
+  const outcome = victim ? (retired ? '离线 · ' : '') + displayName(victim) + ' 出局' : '最高票平局，讨论后重新投票';
   const tally = alive
     .map((p) => ({ name: displayName(p), count: totals.get(p.id) ?? 0 }))
     .sort((a, b) => b.count - a.count);
   const rows = tally.map(({ name, count }) => name + ' · ' + count + ' 票');
-  const notice = [outcome, '得票明细', ...rows].join('\n');
+  const notice = retired ? outcome : [outcome, '得票明细', ...rows].join('\n');
   const names = new Map(alive.map(p => [p.id, displayName(p)]));
-  const ballots = alive.map(p => ({ from: displayName(p), to: names.get(p.vote!) }));
+  const ballots = alive.flatMap(p => p.vote ? [{ from: displayName(p), to: names.get(p.vote) }] : []);
   // Last vote: write the result directly, without first persisting a vote we would immediately clear.
   return q(
     `with clear_votes as (
-      update playbox_private.seats set vote=null,alive=case when id=$2 then false else alive end where room=$1
+      update playbox_private.seats set vote=null,alive=case when id=$2 then false else alive end,
+        last_seen=case when id=$8 then clock_timestamp() else last_seen end where room=$1
     ) update playbox_private.rooms set turn=turn+1,notice=$3,winner=$4,phase=$5,
       vote_history=vote_history || jsonb_build_array(
         $6::text::jsonb || case when reveal_votes then jsonb_build_object('ballots',$7::text::jsonb)
@@ -82,8 +87,9 @@ function castVote(
     notice,
     winner,
     winner ? 'finished' : 'playing',
-    JSON.stringify({ outcome, victimRole, winner, tally }),
+    JSON.stringify({ outcome, victimRole, winner, tally, ...(retired ? { retired: true } : {}) }),
     JSON.stringify(ballots),
+    actor,
   );
 }
 
@@ -157,9 +163,22 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
   check(req.turn === room.turn, '进度已更新，请刷新');
   if (op !== 'vote' && op !== 'leave' && op !== 'profile') check(me.host, '仅房主可操作');
   switch (op) {
+    case 'retire': {
+      check(room.phase === 'playing' && uuid(req.target), '不能移出该玩家');
+      const target = players.find(p => p.id === req.target && !p.host && p.alive && !p.vote);
+      check(target, '该玩家已投票或不在场，请刷新');
+      // Lock the seat so a reconnect racing the confirmation is seen before retirement.
+      const [offline] = await q(
+        "select id from playbox_private.seats where room=$1 and id=$2 and last_seen < now()-interval '90 seconds' for update",
+        code, target.id,
+      );
+      check(offline, '玩家已恢复连接，请刷新');
+      writes.push(settleRound(q, code, players.filter(p => p.alive), room.spies, me.id, target));
+      break;
+    }
     case 'profile':
       check(!players.some((p) => p.id !== me.id && p.name === name), '昵称已被使用');
-      writes.push(q('update playbox_private.seats set name=$1 where room=$2 and id=$3', name, code, me.id));
+      writes.push(q('update playbox_private.seats set name=$1,last_seen=clock_timestamp() where room=$2 and id=$3', name, code, me.id));
       break;
     case 'close':
       writes.push(q('delete from playbox_private.rooms where code=$1', code));
@@ -219,7 +238,8 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       check(false, '未知操作');
   }
   const cached = typeof req.rosterTag === 'string' && req.rosterTag.length === 32
-    ? { rosterTag: req.rosterTag, baseTurn: room.turn }
+    ? { rosterTag: req.rosterTag, baseTurn: room.turn,
+        historyLength: typeof req.historyLength === 'number' ? req.historyLength : undefined }
     : undefined;
   return finish(q, 'party', op, code, me.ticket, writes, cached);
 }

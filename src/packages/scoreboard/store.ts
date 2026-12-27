@@ -3,7 +3,7 @@ import { recordFault } from '@/shared/utils/diagnostics';
 import { readStorage, writeStorage } from '@/shared/utils/storage';
 import { generateId, getOrCreateClientId, normalizeRoomCode } from '@/shared/utils/id';
 import { getActiveCloudProviderLabel, roomStorageKey } from '@/shared/utils/cloudConfig';
-import { loadScorebooks, scorebooksKey, activeScorebookKey } from './scorebooks';
+import { loadScorebooks, scorebooksKey, activeScorebookKey, journalEvent, acknowledgeEvent } from './scorebooks';
 import {
   computeBoardState,
   createSession,
@@ -92,7 +92,14 @@ let cloudSyncAdapter: RoomSyncAdapter = createCloudRouterAdapter();
 let lanSyncAdapter: RoomSyncAdapter = createLanUdpAdapter();
 let activeUnsubscribe: (() => void) | null = null;
 let subscribedKey: string | null = null;
-let flushingPending = false;
+let subscriptionGeneration = 0;
+const flushing = new WeakMap<ScoreSession, Promise<boolean>>();
+const batchTimers = new WeakMap<ScoreSession, ReturnType<typeof setTimeout>>();
+const metaRevision = new WeakMap<ScoreSession, number>();
+function dirtyMeta(session: ScoreSession) {
+  session.metaDirty = true;
+  metaRevision.set(session, (metaRevision.get(session) || 0) + 1);
+}
 let lastMetaSelfHealAt = 0;
 
 function markEventsPending(session: ScoreSession, eventIds: string[]) {
@@ -106,8 +113,33 @@ function markEventsPending(session: ScoreSession, eventIds: string[]) {
 function clearPendingEvents(session: ScoreSession, eventIds: string[]) {
   if (!session.pendingEventIds || session.pendingEventIds.length === 0) return;
   const doneSet = new Set(eventIds);
+  for (const id of session.pendingEventIds) if (doneSet.has(id)) acknowledgeEvent(id);
   const next = session.pendingEventIds.filter((id) => !doneSet.has(id));
   session.pendingEventIds = next.length > 0 ? next : undefined;
+}
+
+function mergeConfirmedEvents(session: ScoreSession, incoming: ScoreEvent[]) {
+  const pending = new Set(session.pendingEventIds);
+  if (pending.size) {
+    const originals = new Map(session.events.filter(e => pending.has(e.id)).map(e => [e.id, e]));
+    // Postgres JSONB may reorder object properties. An id alone is not an acknowledgement.
+    const canonical = (event: ScoreEvent) => JSON.stringify(event, (_key, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
+        : value);
+    for (const event of incoming) {
+      const local = originals.get(event.id);
+      if (local && canonical(local) !== canonical(event)) {
+        session.conflicts ||= [];
+        if (!session.conflicts.some(c => c.local.id === event.id))
+          session.conflicts.push({ local, remote: event });
+      }
+    }
+    const blocked = new Set(session.conflicts?.filter(c => !c.reviewed).map(c => c.local.id));
+    incoming = incoming.filter(event => !blocked.has(event.id));
+    clearPendingEvents(session, incoming.map(e => e.id));
+  }
+  session.events = mergeEvents(session.events, incoming);
 }
 
 export function setScoreSyncAdapter(adapter: RoomSyncAdapter): void {
@@ -155,6 +187,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
         : null;
     return {
       archiveDamaged: !Array.isArray(rawSaved) || saved.length !== rawSaved.length,
+      saveFailed: false,
       management: undefined as CloudRoomMeta['management'],
       sessions: saved,
       activeSessionId: activeId,
@@ -167,6 +200,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
 
   getters: {
     canManage(): boolean {
+      if (this.activeSession?.archived) return false;
       return this.activeSession?.syncMode !== 'cloud' || cloudSyncAdapter.name !== 'memfire-cloud' || !!this.management?.host;
     },
     activeSession(state): ScoreSession | null {
@@ -199,6 +233,19 @@ export const useScoreboardStore = defineStore('scoreboard', {
   },
 
   actions: {
+    acceptServerEvent(id: string) {
+      const session = this.activeSession;
+      const conflict = session?.conflicts?.find(c => c.local.id === id && !c.reviewed);
+      if (!session || !conflict) return;
+      // An undo targeting the local event must never undo the unrelated server record.
+      conflict.localUndo = session.events.filter(e => e.type === 'undo' && e.targetEventId === id &&
+        session.pendingEventIds?.includes(e.id));
+      const dependent = new Set(conflict.localUndo.map(e => e.id));
+      conflict.reviewed = true;
+      session.events = mergeEvents(session.events.filter(e => !dependent.has(e.id)), [conflict.remote]);
+      clearPendingEvents(session, [id, ...dependent]);
+      this.persist();
+    },
     persist() {
       const trimmed = sortedSessions(this.sessions);
       this.sessions = trimmed;
@@ -206,11 +253,13 @@ export const useScoreboardStore = defineStore('scoreboard', {
         this.activeSessionId = null;
       }
       if (this.archiveDamaged || !writeStorage(scorebooksKey, trimmed)) {
+        this.saveFailed = true;
         recordFault('local', 'storage');
         this.syncError = this.archiveDamaged ? '本地存档异常，已保留原件' : '存储空间不足，本次变更尚未保存';
         if (typeof uni !== 'undefined') uni.showToast?.({ title: this.syncError, icon: 'none' });
         return;
       }
+      this.saveFailed = false;
       writeStorage(activeScorebookKey, this.activeSessionId);
     },
 
@@ -252,6 +301,11 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     deleteSession(id: string) {
+      const target = this.sessions.find(s => s.id === id);
+      if (target?.pendingEventIds?.length || target?.metaDirty) {
+        uni.showToast({ title: '还有未同步记录，请先联网同步', icon: 'none' });
+        return;
+      }
       this.sessions = this.sessions.filter((s) => s.id !== id);
       if (this.activeSessionId === id) {
         this.management = undefined;
@@ -263,7 +317,10 @@ export const useScoreboardStore = defineStore('scoreboard', {
 
     appendEvent(event: ScoreEvent) {
       const session = this.activeSession;
-      if (!session) return;
+      if (!session || session.archived) return;
+      const last = session.events[session.events.length - 1];
+      if (last && event.createdAt <= last.createdAt && last.createdAt - event.createdAt < 1000)
+        event = { ...event, createdAt: last.createdAt + 1 };
       session.events = mergeEvents(session.events, [event]);
       session.updatedAt = Date.now();
 
@@ -272,25 +329,20 @@ export const useScoreboardStore = defineStore('scoreboard', {
       if (isOnlineMode) {
         // 先入本地离线待发队列（Outbox），推送成功后再移出；断网失败则保留待联网自动补发
         markEventsPending(session, [event.id]);
+        journalEvent(session, event);
       }
       this.persist();
 
       if (isOnlineMode && adapter && session.roomCode) {
-        const targetSessionId = session.id;
-        const roomCode = session.roomCode;
         adapter.notifyLocalActivity?.();
-        void adapter
-          .pushEvents(roomCode, [event])
-          .then(() => {
-            const cur = this.sessions.find((s) => s.id === targetSessionId);
-            if (!cur) return;
-            clearPendingEvents(cur, [event.id]);
-            this.syncError = '';
-            this.persist();
-          })
-          .catch((err: unknown) => {
-            this.syncError = err instanceof Error ? err.message : '断网暂存本地，联网后将自动补发';
-          });
+        if (adapter.name !== 'memfire-cloud') void this.flushPendingOutbox(session.id);
+        else if (!batchTimers.has(session) && !flushing.has(session)) {
+          // A fixed window bounds delay even if the user continues tapping.
+          batchTimers.set(session, setTimeout(() => {
+            batchTimers.delete(session);
+            void this.flushPendingOutbox(session.id);
+          }, 120));
+        }
       }
     },
 
@@ -300,54 +352,66 @@ export const useScoreboardStore = defineStore('scoreboard', {
     async flushPendingOutbox(sessionId?: string): Promise<boolean> {
       const targetId = sessionId || this.activeSessionId;
       const session = targetId ? this.sessions.find((s) => s.id === targetId) : null;
-      if (!session || !session.roomCode || session.syncMode === 'local') return false;
+      if (!session || !session.roomCode || session.syncMode === 'local' || session.archived) return false;
       const adapter = getAdapterForMode(session.syncMode);
       if (!adapter || !adapter.isConfigured()) return false;
-      if (flushingPending) return false;
-
-      const pendingIdSet = new Set(session.pendingEventIds || []);
-      const pendingEvents =
-        pendingIdSet.size > 0 ? session.events.filter((e) => pendingIdSet.has(e.id)) : [];
-      const needMetaSync = Boolean(session.metaDirty);
-
-      if (pendingEvents.length === 0 && !needMetaSync) {
-        if (session.pendingEventIds && session.pendingEventIds.length > 0) {
-          session.pendingEventIds = undefined;
-          this.persist();
+      clearTimeout(batchTimers.get(session));
+      batchTimers.delete(session);
+      const running = flushing.get(session);
+      if (running) return running;
+      if (!session.metaDirty && !session.pendingEventIds?.length) return false;
+      const code = session.roomCode;
+      const drain = async () => {
+        try {
+          while (session.roomCode === code && !session.archived && this.sessions.includes(session)) {
+            if (session.metaDirty) {
+              const rev = metaRevision.get(session);
+              const meta = sessionToMeta(session);
+              await adapter.updateRoomMeta(code, {
+                ...meta, players: meta.players.map(p => ({ ...p })), quickSteps: [...meta.quickSteps],
+                updatedAt: Date.now()
+              });
+              if (rev !== metaRevision.get(session)) continue;
+              session.metaDirty = undefined;
+              this.persist();
+            }
+            if (!session.pendingEventIds?.length) break;
+            // Browser storage can enumerate recovered journal entries in any order.
+            // Send an undo only after its target, including across batch boundaries.
+            const byId = new Map(session.events.map(e => [e.id, e]));
+            const blocked = new Set(session.conflicts?.filter(c => !c.reviewed).map(c => c.local.id));
+            const remaining = new Set(session.pendingEventIds);
+            const ids: string[] = [];
+            for (const id of remaining) {
+              const event = byId.get(id);
+              if (blocked.has(id) || (event?.type === 'undo' && remaining.has(event.targetEventId))) continue;
+              ids.push(id);
+              remaining.delete(id);
+              if (ids.length === 50) break;
+            }
+            if (!ids.length) throw new Error('存在同号流水，请核对');
+            const batch = ids.map(id => byId.get(id));
+            if (batch.some(e => !e)) throw new Error('有待同步流水缺失，请保留本地账本');
+            await adapter.pushEvents(code, batch as ScoreEvent[]);
+            clearPendingEvents(session, ids);
+            this.persist();
+          }
+          if (this.activeSessionId === targetId && !this.saveFailed && !session.pendingEventIds?.length) this.syncError = '';
+          return true;
+        } catch (err) {
+          if (this.activeSessionId === targetId)
+            this.syncError = err instanceof Error ? err.message : '同步失败，已保留待发记录';
+          return false;
+        } finally {
+          flushing.delete(session);
         }
-        return false;
-      }
-
-      flushingPending = true;
-      let flushedAny = false;
-      try {
-        if (needMetaSync) {
-          await adapter.updateRoomMeta(session.roomCode, {
-            ...sessionToMeta(session),
-            updatedAt: Date.now()
-          });
-          session.metaDirty = undefined;
-          flushedAny = true;
-        }
-        if (pendingEvents.length > 0) {
-          await adapter.pushEvents(session.roomCode, pendingEvents);
-          clearPendingEvents(
-            session,
-            pendingEvents.map((e) => e.id)
-          );
-          flushedAny = true;
-        }
-        if (flushedAny) {
-          this.syncError = '';
-          this.persist();
-        }
-        return flushedAny;
-      } catch (err: unknown) {
-        this.syncError = err instanceof Error ? err.message : '离线补发失败，稍后自动重试';
-        return false;
-      } finally {
-        flushingPending = false;
-      }
+      };
+      // Register before calling adapters, which may synchronously notify the store.
+      let finish!: (ok: boolean) => void;
+      const task = new Promise<boolean>(resolve => { finish = resolve; });
+      flushing.set(session, task);
+      void drain().then(finish);
+      return task;
     },
 
     addDelta(playerId: string, amount: number, actor = '我', note?: string) {
@@ -394,6 +458,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       actor = '我',
       note?: string
     ): boolean {
+      if (this.activeSession?.archived) return false;
       if (!fromPlayerId || !toPlayerId || fromPlayerId === toPlayerId) return false;
       if (!Number.isFinite(amount) || amount <= 0) return false;
       this.addTransfer([fromPlayerId], toPlayerId, amount, actor, note);
@@ -446,31 +511,16 @@ export const useScoreboardStore = defineStore('scoreboard', {
       const adapter = getAdapterForMode(session.syncMode);
       if (!adapter || !adapter.isConfigured()) return;
 
-      const targetSessionId = session.id;
-      session.metaDirty = true;
+      dirtyMeta(session);
       this.persist();
 
       adapter.notifyLocalActivity?.();
-      void adapter
-        .updateRoomMeta(session.roomCode, {
-          ...sessionToMeta(session),
-          updatedAt: Date.now()
-        })
-        .then(() => {
-          const cur = this.sessions.find((s) => s.id === targetSessionId);
-          if (!cur) return;
-          cur.metaDirty = undefined;
-          this.persist();
-        })
-        .catch((err: unknown) => {
-          this.syncError = err instanceof Error ? err.message : '资料同步失败';
-          // 保留 metaDirty=true，联网重连后由 flushPendingOutbox 自动补发
-        });
+      void this.flushPendingOutbox(session.id);
     },
 
     addPlayer(name: string, avatarUrl?: string, clientId?: string): string | null {
       const session = this.activeSession;
-      if (!session) return null;
+      if (!session || session.archived) return null;
       if (!this.canManage && clientId !== getOrCreateClientId()) return null;
       if (session.syncMode === 'cloud' && cloudSyncAdapter.name === 'memfire-cloud' && session.players.filter(p=>p.active).length >= 12) {
         if (typeof uni !== 'undefined') uni.showToast?.({title:'房间已满',icon:'none'});
@@ -505,7 +555,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       patch: { name?: string; avatarUrl?: string; clientId?: string }
     ) {
       const session = this.activeSession;
-      if (!session) return;
+      if (!session || session.archived) return;
       if (!this.canManage && playerId !== this.management?.memberId) {
         if (typeof uni !== 'undefined') uni.showToast?.({ title: '旧席位请由房主修改', icon: 'none' });
         return;
@@ -698,20 +748,17 @@ export const useScoreboardStore = defineStore('scoreboard', {
       this.management = fetched.meta.management;
       const existing = this.sessions.find((s) => s.roomCode === code && s.syncMode === mode);
       if (existing) {
+        existing.archived = !!fetched.meta.management?.archived;
         existing.title = fetched.meta.title;
         existing.initialScore = fetched.meta.initialScore;
         existing.quickSteps = fetched.meta.quickSteps;
         const mergedPlayersRes = mergePlayers(existing.players, fetched.meta.players);
         existing.players = mergedPlayersRes.players;
         if (mergedPlayersRes.hasLocalOnlyPlayers && (!fetched.meta.management || fetched.meta.management.host)) {
-          existing.metaDirty = true;
+          dirtyMeta(existing);
         }
         // 已在远端出现的事件从待发队列清除
-        clearPendingEvents(
-          existing,
-          fetched.events.map((e) => e.id)
-        );
-        existing.events = mergeEvents(existing.events, fetched.events);
+        mergeConfirmedEvents(existing, fetched.events);
         existing.syncMode = mode;
         existing.updatedAt = Date.now();
         this.activeSessionId = existing.id;
@@ -722,6 +769,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       }
 
       const created: ScoreSession = {
+        archived: !!fetched.meta.management?.archived,
         id: generateId('sb'),
         roomCode: code,
         title: fetched.meta.title,
@@ -879,9 +927,31 @@ export const useScoreboardStore = defineStore('scoreboard', {
       };
     },
 
+    async setArchived(archived: boolean) {
+      const s = this.activeSession;
+      if (!s || this.saveFailed) throw new Error('请先保存账本');
+      if (s.syncMode !== 'local') {
+        const m = this.management;
+        if (!s.roomCode || !m?.host || m.version === undefined || !cloudSyncAdapter.setArchived)
+          throw new Error('仅在线房主可操作');
+        if (archived && (s.metaDirty || s.pendingEventIds?.length))
+          throw new Error('请先确认所有流水均已同步');
+        const reply = await cloudSyncAdapter.setArchived(s.roomCode, archived, m.version);
+        if (this.activeSessionId !== s.id || reply.management?.archived !== archived) return;
+        if ((this.management?.version ?? 0) > (reply.management.version ?? 0)) return;
+        this.management = reply.management;
+      }
+      s.archived = archived;
+      this.persist();
+      if (!archived) void this.flushPendingOutbox(s.id);
+    },
+
     async exitCurrentRoom() {
       const room = this.currentRoom;
       if (!room) return;
+      await this.flushPendingOutbox(room.id);
+      if (room.pendingEventIds?.length || room.metaDirty || this.saveFailed)
+        throw new Error('仍有未保存或未同步的记录，已保留当前房间');
       if (room.syncMode === 'cloud' && this.management && !this.management.host)
         await this.leaveCloudRoom();
       // Hosts retain their credentials and ledger, but stop auto-resuming the room.
@@ -927,18 +997,14 @@ export const useScoreboardStore = defineStore('scoreboard', {
         } else {
           const fetched = await adapter.fetchRoom(session.roomCode);
           if (fetched) {
-            clearPendingEvents(
-              session,
-              fetched.events.map((e) => e.id)
-            );
-            session.events = mergeEvents(session.events, fetched.events);
+            mergeConfirmedEvents(session, fetched.events);
             session.title = fetched.meta.title;
             session.initialScore = fetched.meta.initialScore;
             session.quickSteps = fetched.meta.quickSteps;
             const mergedPlayersRes = mergePlayers(session.players, fetched.meta.players);
             session.players = mergedPlayersRes.players;
             if (mergedPlayersRes.hasLocalOnlyPlayers) {
-              session.metaDirty = true;
+              dirtyMeta(session);
               void this.flushPendingOutbox(session.id);
             }
             session.updatedAt = Math.max(session.updatedAt, fetched.meta.updatedAt);
@@ -983,31 +1049,34 @@ export const useScoreboardStore = defineStore('scoreboard', {
       const targetSessionId = session.id;
       const roomCode = session.roomCode;
       subscribedKey = key;
+      const generation = subscriptionGeneration;
+      const active = () => generation === subscriptionGeneration && subscribedKey === key && this.activeSessionId === targetSessionId;
 
       activeUnsubscribe = adapter.subscribe(roomCode, {
-        onError: (message) => { this.syncError = message; },
+        onError: (message) => { if (active()) this.syncError = message; },
         onEvents: (remoteEvents) => {
+          if (!active()) return;
           const cur = this.sessions.find((s) => s.id === targetSessionId);
           if (!cur) return;
           const prevLen = cur.events.length;
           const prevPendingLen = cur.pendingEventIds?.length || 0;
-          clearPendingEvents(
-            cur,
-            remoteEvents.map((e) => e.id)
-          );
-          cur.events = mergeEvents(cur.events, remoteEvents);
-          if (cur.events.length !== prevLen || (cur.pendingEventIds?.length || 0) !== prevPendingLen) {
+          const conflicts = cur.conflicts?.length || 0;
+          mergeConfirmedEvents(cur, remoteEvents);
+          if (cur.events.length !== prevLen || (cur.pendingEventIds?.length || 0) !== prevPendingLen ||
+              (cur.conflicts?.length || 0) !== conflicts) {
             cur.updatedAt = Date.now();
             this.persist();
           }
         },
         onMetaUpdate: (meta) => {
+          if (!active() || (meta.management?.version ?? 0) < (this.management?.version ?? 0)) return false;
           const cur = this.sessions.find((s) => s.id === targetSessionId);
           if (!cur) return;
           this.management = meta.management;
+          if (meta.management?.archived !== undefined) cur.archived = meta.management.archived;
           if (cur.metaDirty && meta.management && (meta.management.host ||
             cur.players.some(p => p.active && p.clientId === getOrCreateClientId() &&
-              (p.id === meta.management?.memberId || !meta.players.some(remote => remote.id === p.id))))) return;
+              (p.id === meta.management?.memberId || !meta.players.some(remote => remote.id === p.id))))) return false;
           cur.title = meta.title;
           cur.initialScore = meta.initialScore;
           cur.quickSteps = meta.quickSteps;
@@ -1017,7 +1086,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
 
           // 并发进房自愈：若远端玩家列表丢掉了本机刚加入的新玩家，把合并后的并集回写云端收敛
           if (mergedPlayersRes.hasLocalOnlyPlayers && (!meta.management || meta.management.host)) {
-            cur.metaDirty = true;
+            dirtyMeta(cur);
             this.persist();
             const now = Date.now();
             if (now - lastMetaSelfHealAt > 1500) {
@@ -1029,12 +1098,14 @@ export const useScoreboardStore = defineStore('scoreboard', {
           this.persist();
         },
         onStatusChange: (status) => {
+          if (!active()) return;
           this.syncState = status;
           if (status === 'live' || status === 'polling' || status === 'lan-live') {
             void this.flushPendingOutbox(targetSessionId);
           }
         },
         onPeerCountChange: (count) => {
+          if (!active()) return;
           this.lanPeerCount = count;
         },
         getSessionSnapshot: () => {
@@ -1052,6 +1123,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
     },
 
     disconnectLiveSync() {
+      subscriptionGeneration++;
       if (activeUnsubscribe) {
         activeUnsubscribe();
         activeUnsubscribe = null;

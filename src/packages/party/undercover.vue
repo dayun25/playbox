@@ -50,7 +50,7 @@
           <view v-for="(row, index) in ballot.rows" :key="index" class="tally-row">{{ row }}</view>
         </view>
         <block v-if="awaitingResultAck">
-          <view class="copy">你的票已计入上一轮。请先讨论，再投下一轮。</view>
+          <view class="copy">{{ latestRound?.retired ? '本轮因离线中止，原票保留在记录里，不计入下一轮。' : '你的票已计入上一轮。请先讨论，再投下一轮。' }}</view>
           <view class="ink-btn action" @tap="acknowledgedTurn = room.turn">进入下一轮</view>
         </block>
         <view v-else-if="!room.winner && !self.alive" class="copy">你已出局，可以继续旁观。</view>
@@ -100,14 +100,15 @@
       </view>
       <view v-if="history.length" class="ink-box panel history">
         <view class="line" @tap="historyOpen = !historyOpen">
-          <view class="grow label">投票记录 · {{ history.length }} 轮</view>
+          <view class="grow label">{{ room.winner ? '对局复盘' : '投票记录' }} · {{ history.length }} 轮</view>
           <view class="link">{{ historyOpen ? '收起 ↑' : '查看各轮 ↓' }}</view>
         </view>
         <block v-if="historyOpen">
           <view v-if="!room.voteHistory" class="hint">仅记录本次进房后收到的结果</view>
           <view v-for="(round, i) in history" :key="i" class="round">
             <view class="label">{{ room.voteHistory ? '第 ' + (history.length - i) + ' 轮' : '记录 ' + (history.length - i) }}</view>
-            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole, round.victimRole) }}</view>
+            <view class="outcome">{{ voteResultText(round.outcome, round.winner, showRole || !!room.winner, round.victimRole) }}</view>
+            <view v-if="round.retired" class="hint">本轮中止，以下为中止时的票数</view>
             <view v-for="(entry, j) in round.rows" :key="j" class="tally-row">{{ entry }}</view>
             <view v-if="round.ballots?.length" class="directions">
               <view class="label">投票去向</view>
@@ -135,12 +136,25 @@
           ><view class="link" @tap="refreshRoom">刷新</view></view
         >
         <view v-if="room.phase === 'playing'" class="sync-note" :class="{ warn: stale }" aria-live="polite">
-          <view>房间 {{ room.code }} · 进度 #{{ room.turn }} · 我是 {{ selfNumber }} 号</view>
+          <view>房间 {{ room.code }} · 第 {{ history.length + 1 }} 轮 · 我是 {{ selfNumber }} 号</view>
           <view v-if="checkingVote">正在向服务器核对你的票，请勿重复投票</view>
           <view v-else-if="stale">同步延迟，正在重连 · 点刷新重新核对</view>
           <view v-else-if="pending === 'vote'">正在提交，等待服务器确认</view>
           <view v-else-if="refreshing">正在核对全部座位…</view>
-          <view v-else>{{ live ? '实时同步' : '定时同步' }} {{ syncedAt }} · 已投 {{ votes }}/{{ alive.length }}</view>
+          <view v-else>{{ live ? '实时同步' : '定时同步' }} {{ syncedAt }} · {{ latency }} ms</view>
+          <block v-if="!awaitingResultAck && !stale">
+            <view class="line vote-progress">
+              <view class="grow vote-track"><view class="vote-fill" :style="{ width: (100 * votes / alive.length) + '%' }" /></view>
+              <text>已投 {{ votes }}/{{ alive.length }}</text>
+            </view>
+            <view v-if="votes && unvoted" class="waiting-names">未投 · {{ unvoted }}</view>
+          </block>
+        </view>
+        <view v-if="room.phase === 'playing' && !stale && self.host && absent.length" class="absent">
+          <view v-for="player in absent" :key="player.id" class="line">
+            <view class="grow">未投且离线超过 90 秒 · {{ player.name }}</view>
+            <view class="link" @tap="confirmAction('retire', player)">移出本局</view>
+          </view>
         </view>
         <view v-for="(p, i) in room.players" :key="p.id" class="line seat">
           <image
@@ -150,10 +164,13 @@
             mode="aspectFill"
           />
           <view v-else class="avatar fallback">{{ initial(p.name) }}</view>
-          <view class="grow"
-            >{{ i + 1 }}. {{ p.name }}{{ p.host ? ' 👑' : ''
-            }}{{ p.id === room.me ? '（我）' : '' }}</view
-          >
+          <view class="grow">
+            {{ i + 1 }}. {{ p.name }}{{ p.host ? ' 👑' : '' }}{{ p.id === room.me ? '（我）' : '' }}
+            <view v-if="p.alive && room.presence && !room.winner && !stale" class="presence"
+              :class="{ paused: room.presence[p.id] }">
+              {{ room.presence[p.id] === 'offline' ? '⏸ 离线' : room.presence[p.id] === 'away' ? '○ 暂离' : '● 在线' }}
+            </view>
+          </view>
           <view v-if="room.winner" :class="{ warn: p.spy }"
             >{{ p.spy ? '卧底' : '平民' }} · {{ p.spy && room.mode === 'blank' ? '白板' : p.word }}</view
           >
@@ -258,8 +275,9 @@ import { ref, computed } from 'vue';
 import { shareTextNative } from '@/shared/utils/platform';
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
+import { triggerVibrate } from '@/shared/utils/audio';
 import { back, usePrivateCard } from './table';
-import { eliminatedLabel, isOlderSnapshot, requestRoom, roomCheckInterval, type GameMode, type Room, type Session, type Seat, type Action } from './room';
+import { clearRoomAvatars, eliminatedLabel, isOlderSnapshot, requestRoom, roomCheckInterval, type GameMode, type Room, type Session, type Seat, type Action } from './room';
 import { splitVoteNotice, voteResultText } from './voteResult';
 const key = roomStorageKey('party_undercover_v1');
 const saved = ref(readStorage<Session | null>(key, null));
@@ -273,6 +291,11 @@ const refreshing = ref(false);
 const syncedAt = ref('');
 const alive = computed(() => room.value?.players.filter((p) => p.alive) || []);
 const votes = computed(() => alive.value.filter((p) => p.voted).length);
+const latency = ref(0);
+const unvoted = computed(() => alive.value.filter(p => !p.voted).map(p => p.name).join('、'));
+const absent = computed(() => alive.value.filter(p =>
+  !p.host && !p.voted && room.value?.presence?.[p.id] === 'offline'));
+const latestRound = computed(() => room.value?.voteHistory?.slice(-1)[0]);
 const roleKey = 'party_show_eliminated_role_v1';
 const showRole = ref(readStorage<boolean>(roleKey, true));
 function toggleRole() {
@@ -287,7 +310,7 @@ const resultText = computed(() =>
 const revealVotes = ref(false);
 const historyOpen = ref(false);
 // Older servers only return the most recent notice. Keep observed rounds while seated.
-const observed = ref<{ outcome: string; rows: string[]; winner: string | null; ballots?: never; victimRole?: never }[]>([]);
+const observed = ref<{ outcome: string; rows: string[]; winner: string | null; ballots?: never; victimRole?: never; retired?: never }[]>([]);
 const history = computed(() => {
   const rounds = room.value?.voteHistory;
   if (!rounds) return observed.value;
@@ -450,6 +473,7 @@ function clearSeat() {
   const seat = saved.value;
   if (!seat) return;
   disconnectRoom();
+  clearRoomAvatars();
   clearTimeout(staleTimer);
   hide();
   saved.value = null;
@@ -511,19 +535,21 @@ function rename() {
 function copyCode() {
   if (room.value) uni.setClipboardData({ data: room.value.code });
 }
-function confirmAction(action: 'vote' | 'kick' | 'reset' | 'close' | 'leave', p?: Seat) {
+function confirmAction(action: 'vote' | 'kick' | 'retire' | 'reset' | 'close' | 'leave', p?: Seat) {
   if (pending.value && pending.value !== 'read') return;
   const turn = room.value?.turn;
   const title = {
     vote: '投给 ' + p?.name + '？',
     kick: '移出 ' + p?.name + '？',
+    retire: '让 ' + p?.name + ' 本局出局？',
     reset: '全员返回等待室？',
     leave: '退出房间？',
     close: '解散房间？',
   }[action];
   uni.showModal({
     title,
-    content: action === 'vote' ? '本轮不能改票。' : '确认后立即生效。',
+    content: action === 'retire' ? '该玩家将旁观至下一局。本轮中止，已投票保留在记录中，按剩余人数判定胜负或开始新一轮。'
+      : action === 'vote' ? '本轮不能改票。' : '确认后立即生效。',
     success: (r) => {
       if (r.confirm && turn === room.value?.turn && (action !== 'vote' || canVote.value)) void send(action, p?.id);
     },
@@ -539,6 +565,7 @@ async function send(action: Action, target?: string, force = false, name?: strin
   pending.value = action;
   voteTarget.value = target;
   const current = ++generation;
+  const started = Date.now();
   try {
     const result = await requestRoom(
       action,
@@ -558,6 +585,7 @@ async function send(action: Action, target?: string, force = false, name?: strin
       !force && !stale.value && !checkingVote.value ? room.value : undefined,
     );
     if (current !== generation) return;
+    latency.value = Date.now() - started;
     if ('left' in result) return clearSeat();
     if (!('unchanged' in result) && room.value && isOlderSnapshot(room.value, result))
       throw new Error('房间进度不一致，正在重新核对');
@@ -583,6 +611,8 @@ async function send(action: Action, target?: string, force = false, name?: strin
     }
     if (manualCount.value && manualCount.value > spyLimit(result.players.length)) manualCount.value = null;
     if (result.turn !== room.value?.turn) {
+      if (active && room.value?.phase === 'playing' && result.notice)
+        triggerVibrate('finish', app.vibrateEnabled);
       hide();
       historyOpen.value = false;
       if (!result.voteHistory && result.notice)
@@ -728,6 +758,13 @@ async function send(action: Action, target?: string, force = false, name?: strin
 .voted { color: #075039; background: #a6f2cd; }
 .syncing { color: #474086; background: #e8e1ff; }
 .sync-note { font-size: 13px; line-height: 1.7; font-weight: 700; margin-bottom: 10px; }
+.vote-progress { margin: 8px 0; }
+.vote-track { height: 10px; border: 1.5px solid var(--ink); border-radius: 8px; overflow: hidden; background: #fff2b9; }
+.vote-fill { height: 100%; background: #239668; transition: width .2s; }
+.waiting-names { overflow-wrap: anywhere; }
+.presence { color: #096143; font-size: 12px; margin-top: 2px; }
+.presence.paused { color: #92500d; }
+.absent { background: #fff1ce; padding: 6px 10px; border-radius: 10px; font-size: 13px; }
 .unvoted { color: #734400; background: #ffea96; }
 .out { color: #474759; background: #dedee5; }
 .seat .small { padding: 8px 10px; flex-shrink: 0; }

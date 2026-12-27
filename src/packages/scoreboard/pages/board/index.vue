@@ -31,14 +31,35 @@
         >
           {{ store.manualSyncing ? '…' : '🔄' }}
         </view>
-        <view v-if="standings.length === 2" class="vs-btn" hover-class="ink-btn-hover" @tap="onOpenVersus">
+        <view v-if="standings.length === 2 && !session?.archived" class="vs-btn" hover-class="ink-btn-hover" @tap="onOpenVersus">
           🖥️ 横屏
         </view>
       </view>
     </view>
 
     <!-- 中部可滚动对手区（顶栏与底部自己底栏固定，仅中间牌桌内部滚动） -->
-    <scroll-view class="board-scroll" scroll-y enhanced :show-scrollbar="false">
+    <view v-if="store.saveFailed || pendingCount || session?.metaDirty" class="pending-strip" aria-live="polite">
+      <view v-if="store.saveFailed">本地保存失败，请勿关闭页面。{{ store.syncError }}</view>
+      <view v-else-if="conflict" @tap="reviewConflict">同号流水内容不同 · 暂勿结算 <text class="retry">核对两笔</text></view>
+      <block v-else>
+        <text>{{ pendingCount ? pendingCount + ' 笔记分待同步' : '房间资料待同步' }}</text>
+        <text v-if="store.syncError"> · {{ store.syncError }}</text>
+        <text class="retry" @tap="onManualSync">{{ store.manualSyncing ? '核对中…' : '立即同步' }}</text>
+      </block>
+    </view>
+    <scroll-view v-if="session?.archived" class="board-scroll" scroll-y>
+      <view class="ink-box archive-card">
+        <view class="sheet-title">已归档 · 记分暂停</view>
+        <view v-if="pendingCount || session.metaDirty" class="room-tip">包含本机尚未同步的记录，房主恢复后才能补传，暂勿按此结算。</view>
+        <view v-for="s in sortedStandings" :key="s.player.id" class="rank-row">
+          <text>{{ s.rank }}　{{ s.player.name }}</text><text>{{ formatScoreNumber(s.score) }}</text>
+        </view>
+        <view class="ink-btn rename-btn" @tap="showHistory = true">查看流水</view>
+        <view v-if="!pendingCount && !session.metaDirty" class="ink-btn ink-btn-yellow rename-btn" @tap="showSettle = true">查看结算</view>
+        <view v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">恢复记分</view>
+      </view>
+    </scroll-view>
+    <scroll-view v-else class="board-scroll" scroll-y enhanced :show-scrollbar="false">
       <view class="board-scroll-inner">
         <!-- 情况 1：房间里暂时只有自己，等待好友加入 -->
         <view v-if="opponentStandings.length === 0" class="ink-box empty-table-card">
@@ -218,7 +239,7 @@
     </scroll-view>
 
     <!-- 底部专属「我的战绩 + 流水」固定底栏 -->
-    <view class="dock-bar">
+    <view v-if="!session?.archived" class="dock-bar">
       <view class="self-dock-inner">
         <view class="self-dock-left" hover-class="ink-btn-hover" @tap="openWechatClaimModal">
           <view
@@ -422,7 +443,7 @@
       </view>
     </view>
 
-    <!-- 弹窗 3：记分流水抽屉（只读，不可撤销） -->
+    <!-- 记分流水与同步状态 -->
     <view v-if="showHistory" class="modal-mask" @tap="showHistory = false">
       <view class="ink-box sheet-card sheet-tall" @tap.stop>
         <view class="sheet-head">
@@ -441,9 +462,12 @@
               <text class="log-text">{{ row.summary }}</text>
               <text class="log-sub">
                 {{ formatClock(row.event.createdAt) }} · {{ row.event.actor }}
+                {{ session?.syncMode === 'cloud' ? (pendingIds.has(row.event.id) ? ' · 待确认' : ' · 已同步') : '' }}
                 {{ row.isUndone ? ' · 已撤销' : '' }}
               </text>
             </view>
+            <view v-if="row.canUndo && !session?.archived && !conflict && store.canManage"
+              class="ink-btn log-undo" @tap="onUndoSpecific(row.event.id)">撤销</view>
           </view>
         </scroll-view>
       </view>
@@ -522,7 +546,7 @@
             📣 分享账单给好友
           </view>
           <!-- #endif -->
-          <view class="ink-btn ink-btn-danger reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
+          <view v-if="!session?.archived" class="ink-btn ink-btn-danger reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
             清零开新局
           </view>
         </view>
@@ -625,7 +649,10 @@
           退出当前房间 · 保留账本
         </view>
 
-        <view v-if="!store.canManage && store.management" class="tf-section">
+        <view v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">
+          {{ session?.archived ? '恢复记分' : '结束记分并归档' }}
+        </view>
+        <view v-if="!store.canManage && store.management && !store.management.host" class="tf-section">
           <text class="room-tip">可共同记分，房间设置由房主管理。需要恢复旧房间管理权时，可将席位编号交给管理员。</text>
           <view class="ink-btn rename-btn" @tap="copyAccessId">复制席位编号</view>
         </view>
@@ -687,7 +714,7 @@
           </view>
         </view>
 
-        <view class="ink-btn ink-btn-danger manage-reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
+        <view v-if="!session?.archived" class="ink-btn ink-btn-danger manage-reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
           清零重开一轮
         </view>
       </view>
@@ -783,11 +810,12 @@ import { safeNavigateBack, shareTextNative } from '@/shared/utils/platform';
 import { normalizeRoomCode } from '@/shared/utils/id';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
 import {
+  describeEvent,
   encodeSessionSnapshot,
   formatScoreNumber,
   formatSignedScore
 } from '../../engine';
-import { resolveCurrentPlayerId, useScoreboardStore } from '../../store';
+import { getScoreSyncAdapter, resolveCurrentPlayerId, useScoreboardStore } from '../../store';
 
 const STEP_PRESETS = [
   { label: '1/5/10', values: [1, 5, 10] },
@@ -818,6 +846,44 @@ const claimNickname = ref('');
 const claimAvatar = ref('');
 
 const session = computed(() => store.activeSession);
+const pendingCount = computed(() => session.value?.pendingEventIds?.length || 0);
+const pendingIds = computed(() => new Set(session.value?.pendingEventIds));
+const conflict = computed(() => session.value?.conflicts?.find(c => !c.reviewed));
+function reviewConflict() {
+  const pair = conflict.value;
+  if (!pair) return;
+  const players = Object.fromEntries((session.value?.players || []).map(p => [p.id, p]));
+  uni.showModal({
+    title: '核对同号流水',
+    content: '本机：' + describeEvent(pair.local, players) + '\n云端：' + describeEvent(pair.remote, players) +
+      '\n采用云端后，本机原记录和关联的待发撤销会一并留档，不再自动补发。',
+    confirmText: '采用云端',
+    cancelText: '暂不处理',
+    success: r => { if (r.confirm) store.acceptServerEvent(pair.local.id); },
+  });
+}
+const canArchive = computed(() => session.value?.syncMode === 'local' ||
+  (session.value?.syncMode === 'cloud' && store.management?.host && store.management.archived !== undefined));
+function toggleArchive() {
+  const next = !session.value?.archived;
+  const version = store.management?.version;
+  uni.showModal({
+    title: next ? '确认结束记分？' : '恢复记分？',
+    content: next ? '账本和流水全部保留。联机时请先确认所有人都没有待同步记录，归档后暂停写入。'
+      : '恢复后可以继续记分，尚未上传的流水也会继续同步。',
+    success: async r => {
+      if (!r.confirm) return;
+      try {
+        if (version !== store.management?.version) throw new Error('账本有更新，请核对后重试');
+        await store.setArchived(next);
+        showManage.value = false;
+      } catch (e) {
+        uni.showToast({ title:(e as Error).message, icon:'none' });
+        void store.manualSyncNow();
+      }
+    },
+  });
+}
 const board = computed(() => store.activeBoard);
 const standings = computed(() => board.value?.standings || []);
 const sortedStandings = computed(() =>
@@ -976,19 +1042,30 @@ onLoad((options) => {
   store.connectLiveSync();
 });
 
+function recoverNetwork() {
+  if (store.currentRoom && !invitation.value) {
+    void store.flushPendingOutbox();
+    if (store.currentRoom.syncMode === 'cloud') getScoreSyncAdapter().notifyLocalActivity?.();
+  }
+}
 onShow(() => {
+  // #ifdef H5
+  window.addEventListener('online', recoverNetwork);
+  // #endif
   if (!invitation.value && store.activeSession) {
     store.connectLiveSync();
   }
 });
 
-onHide(() => {
+function suspendBoard() {
+  // #ifdef H5
+  window.removeEventListener('online', recoverNetwork);
+  // #endif
+  if (store.currentRoom) void store.flushPendingOutbox();
   store.disconnectLiveSync();
-});
-
-onUnload(() => {
-  store.disconnectLiveSync();
-});
+}
+onHide(suspendBoard);
+onUnload(suspendBoard);
 
 function onGiveScore(targetPlayerId: string, amount: number) {
   if (!Number.isFinite(amount) || amount <= 0) return;
@@ -1199,8 +1276,17 @@ function onUndoLast() {
 }
 
 function onUndoSpecific(eventId: string) {
-  store.undoEvent(eventId, appStore.nickname);
-  triggerVibrate('tap', appStore.vibrateEnabled);
+  const row = board.value?.history.find(item => item.event.id === eventId);
+  if (!row?.canUndo) return;
+  uni.showModal({
+    title: '撤销这笔记分？',
+    content: row.summary + '。会新增一条撤销流水，原记录保留。',
+    success(r) {
+      if (!r.confirm || !board.value?.history.some(item => item.event.id === eventId && item.canUndo)) return;
+      store.undoEvent(eventId, appStore.nickname);
+      triggerVibrate('tap', appStore.vibrateEnabled);
+    },
+  });
 }
 
 function onConfirmReset() {
@@ -1300,7 +1386,7 @@ function onWebShareBill() {
   const rankLines = standings.value.map(
     (item, idx) => `${idx + 1}. ${item.player.name}：${formatSignedScore(item.score)}`
   );
-  const transferLines = settlement.value.transfers.map(
+  const transferLines = (board.value?.settlement || []).map(
     (tr) => `${tr.fromName} → ${tr.toName}：${formatScoreNumber(tr.amount)}`
   );
   const summaryParts = [
@@ -1484,6 +1570,16 @@ onShareAppMessage(() => {
   gap: 5px;
   margin-top: 2px;
 }
+.pending-strip {
+  background: #fff0b5;
+  color: #573805;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pending-strip .retry { padding: 6px; text-decoration: underline; }
 
 .sync-dot {
   width: 7px;
@@ -2278,6 +2374,7 @@ onShareAppMessage(() => {
 }
 
 .sheet-card {
+  overflow-y: auto;
   width: 100%;
   max-width: 440px;
   background-color: #FFFBF0;
@@ -2291,6 +2388,9 @@ onShareAppMessage(() => {
 .sheet-tall {
   height: 74vh;
 }
+.archive-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.archive-card .rank-row { justify-content: space-between; }
+.archive-card .rename-btn { flex: none; }
 
 .sheet-head {
   display: flex;

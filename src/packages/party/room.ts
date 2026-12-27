@@ -1,5 +1,7 @@
 import { rpc } from '@/shared/utils/rpc';
 import { getMemfireConfig } from '@/shared/utils/memfireConfig';
+import { readStorage, removeStorage, writeStorage } from '@/shared/utils/storage';
+import { roomStorageKey } from '@/shared/utils/cloudConfig';
 export interface Seat {
   id: string;
   name: string;
@@ -17,6 +19,7 @@ export interface Session {
 }
 export type GameMode = 'classic' | 'informed' | 'blank';
 export interface VoteRound {
+  retired?: boolean;
   victimRole?: '卧底' | '平民' | null;
   outcome: string;
   winner: string | null;
@@ -24,6 +27,8 @@ export interface VoteRound {
   ballots?: { from: string; to: string }[];
 }
 export interface Room extends Session {
+  revision?: number;
+  presence?: Record<string, 'away' | 'offline'>;
   signal?: string;
   rosterTag?: string;
   spyCount?: number;
@@ -41,30 +46,71 @@ export interface Room extends Session {
   winner: string | null;
 }
 interface VoteDelta {
+  revision?: number;
+  presence?: Room['presence'];
   votedIds: string[];
   etag: string;
   turn: number;
   rosterTag: string;
 }
+const avatarKey = roomStorageKey('party_last_avatars_v1');
+type ThumbnailCache = {
+  code: string;
+  rosterTag: string;
+  expires: number;
+  images: Record<string, string>;
+};
+export function clearRoomAvatars() {
+  removeStorage(avatarKey);
+}
+function previousAvatars(code?: string) {
+  const cache = readStorage<ThumbnailCache | null>(avatarKey, null);
+  if (!cache || cache.code !== code || !cache.rosterTag || !cache.images || !(cache.expires > Date.now()))
+    return null;
+  return cache;
+}
 // Only for a healthy subscription. Notifications and manual reads bypass this timer.
 export function roomCheckInterval(phase: Room['phase']) {
   return phase === 'playing' ? 5000 : 30000;
 }
-export function mergeRoomUpdate(base: Room | undefined, update: (Room & { cachedAvatars?: boolean }) | VoteDelta): Room {
+export function mergeRoomUpdate(
+  base: Room | undefined,
+  update: (Room & { cachedAvatars?: boolean; historyBase?: number }) | VoteDelta,
+): Room {
+  if (!('votedIds' in update) && update.historyBase) {
+    if (
+      !base?.voteHistory ||
+      update.historyBase !== base.voteHistory.length ||
+      base.ticket !== update.ticket ||
+      base.rosterTag !== update.rosterTag ||
+      !update.voteHistory ||
+      update.turn - base.turn !== update.voteHistory.length
+    )
+      throw new Error('投票记录不连续，正在重新同步');
+    update = { ...update, voteHistory: [...base.voteHistory, ...update.voteHistory] };
+  }
   if (!('votedIds' in update) && !update.cachedAvatars) return update;
   if (!base?.rosterTag || update.rosterTag !== base.rosterTag)
     throw new Error('名单已变化，正在重新同步');
   if ('votedIds' in update) {
     const ids = new Set(update.votedIds);
-    if (base.phase !== 'playing' || update.turn !== base.turn ||
-        base.players.filter(p => p.alive && ids.has(p.id)).length !== ids.size)
+    if (
+      base.phase !== 'playing' ||
+      update.turn !== base.turn ||
+      base.players.filter((p) => p.alive && ids.has(p.id)).length !== ids.size
+    )
       throw new Error('投票轮次不一致，正在重新同步');
-    return { ...base, etag: update.etag, players: base.players.map(p =>
-      p.voted === ids.has(p.id) ? p : { ...p, voted: ids.has(p.id) }) };
+    return {
+      ...base,
+      etag: update.etag,
+      revision: update.revision,
+      presence: update.presence,
+      players: base.players.map((p) => (p.voted === ids.has(p.id) ? p : { ...p, voted: ids.has(p.id) })),
+    };
   }
-  const avatars = new Map(base.players.map(p => [p.id, p.avatar]));
-  if (update.players.some(p => !avatars.has(p.id))) throw new Error('头像缓存失效，正在重新同步');
-  return { ...update, players: update.players.map(p => ({ ...p, avatar: avatars.get(p.id) })) };
+  const avatars = new Map(base.players.map((p) => [p.id, p.avatar]));
+  if (update.players.some((p) => !avatars.has(p.id))) throw new Error('头像缓存失效，正在重新同步');
+  return { ...update, players: update.players.map((p) => ({ ...p, avatar: avatars.get(p.id) })) };
 }
 
 export function eliminatedLabel(p: Seat, room: Room, showRole: boolean) {
@@ -75,13 +121,28 @@ export function eliminatedLabel(p: Seat, room: Room, showRole: boolean) {
 // Within one turn votes are immutable. A reset or a completed ballot increments turn.
 export function isOlderSnapshot(current: Room, next: Room) {
   if (current.code !== next.code || current.me !== next.me) return false;
+  if (current.revision !== undefined && next.revision !== undefined && next.revision < current.revision)
+    return true;
   if (current.turn !== next.turn) return next.turn < current.turn;
-  return current.phase === 'playing' && current.players.some(
-    p => p.voted && !next.players.some(other => other.id === p.id && other.voted),
+  return (
+    current.phase === 'playing' &&
+    current.players.some(
+      (p) => p.voted && !next.players.some((other) => other.id === p.id && other.voted),
+    )
   );
 }
 export type Action =
-  'create' | 'join' | 'profile' | 'read' | 'kick' | 'leave' | 'close' | 'start' | 'vote' | 'reset';
+  | 'create'
+  | 'join'
+  | 'profile'
+  | 'read'
+  | 'kick'
+  | 'retire'
+  | 'leave'
+  | 'close'
+  | 'start'
+  | 'vote'
+  | 'reset';
 export async function requestRoom(
   action: Action,
   params: Partial<Session> & {
@@ -97,11 +158,42 @@ export async function requestRoom(
     etag?: string;
   },
   base?: Room,
-) {
-  const update = await rpc<Room | VoteDelta | { left: true } | { unchanged: true }>(getMemfireConfig(), 'party', {
+  allowCache = true,
+): Promise<Room | { left: true } | { unchanged: true }> {
+  // Only cache thumbnails. A reload still obtains its entire game state from the server.
+  const cache =
+    allowCache && action === 'read' && !base && params.turn === undefined
+      ? previousAvatars(params.code)
+      : null;
+  const update = await rpc<
+    (Room & { cachedAvatars?: boolean }) | VoteDelta | { left: true } | { unchanged: true }
+  >(getMemfireConfig(), 'party', {
     action,
     ...params,
-    ...(base?.rosterTag ? { rosterTag: base.rosterTag, baseTurn: base.turn } : {}),
+    ...(cache ? { rosterTag: cache.rosterTag } : {}),
+    ...(base?.rosterTag
+      ? { rosterTag: base.rosterTag, baseTurn: base.turn, historyLength: base.voteHistory?.length }
+      : {}),
   });
-  return 'left' in update || 'unchanged' in update ? update : mergeRoomUpdate(base, update);
+  if ('left' in update || 'unchanged' in update) return update;
+  if (cache && !('votedIds' in update) && update.cachedAvatars) {
+    if (
+      cache.rosterTag !== update.rosterTag ||
+      update.players.some((p) => typeof cache.images[p.id] !== 'string')
+    ) {
+      clearRoomAvatars();
+      return requestRoom('read', params, undefined, false);
+    }
+    return { ...update, players: update.players.map((p) => ({ ...p, avatar: cache.images[p.id] })) };
+  }
+  const result = mergeRoomUpdate(base, update);
+  if (result.rosterTag && result.rosterTag !== base?.rosterTag) {
+    writeStorage<ThumbnailCache>(avatarKey, {
+      code: result.code,
+      rosterTag: result.rosterTag,
+      expires: Date.now() + 6 * 3600000,
+      images: Object.fromEntries(result.players.map((p) => [p.id, p.avatar || ''])),
+    });
+  }
+  return result;
 }

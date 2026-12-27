@@ -124,7 +124,7 @@ async function push(q: Query, code: string, events: unknown, players: Player[], 
   ]);
   check(result.accepted === events.length, '流水编号冲突');
   check(result.total <= cfg.max_events, '房间流水已达上限');
-  return { ok: true };
+  return { ok: true, acceptedIds: [...incoming] };
 }
 function settings(meta: unknown, existing: Player[], cfg: Limits) {
   check(
@@ -213,12 +213,27 @@ export async function score(q: Query, req: Row, cfg: Limits): Promise<Row> {
     check(seat, '房间设备数已满');
     return finish(q, 'score', action, code, seat.ticket);
   }
-  const [seat] = await q<Access>(
-    'select ticket,is_host,player_id from playbox_private.room_access where code=$1 and ticket=$2',
+  const [seat] = await q<Access & { archived:boolean; version:string }>(
+    `select ticket,is_host,player_id,archived,version::text as version
+       from playbox_private.room_access join playbox_private.score_state using(code)
+      where code=$1 and ticket=$2`,
     code,
     ticket,
   );
   check(seat, '请重新加入房间');
+  if (action === 'archive' || action === 'reopen') {
+    check(seat.is_host, '仅房主可结束或恢复记分');
+    check(String(req.version) === seat.version, '账本有新变更，请核对分数后重试');
+    const archived = action === 'archive';
+    check(archived !== seat.archived, '状态已更新，请刷新');
+    const update = q(`with changed as (
+      update playbox_private.score_state set archived=$2,version=version+1,touched=clock_timestamp()
+      where code=$1 returning signal,version
+    ) update public.playbox_signals s set version=c.version from changed c where s.signal=c.signal`,
+      code,archived);
+    return finish(q,'score',action,code,seat.ticket,[update]);
+  }
+  check(!seat.archived || action === 'leave', '房间已归档，请联系房主恢复记分后同步');
   if (action === 'push') return push(q, code, req.events, players, cfg);
   const writes: Promise<unknown>[] = [];
   if (action === 'leave') {

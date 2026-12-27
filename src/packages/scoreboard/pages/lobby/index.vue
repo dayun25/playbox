@@ -167,7 +167,7 @@
         >
           <view class="hist-left">
             <view class="hist-title-row">
-              <text class="hist-title">{{ s.title }}</text>
+              <text class="hist-title">{{ s.archived ? '已归档 · ' : '' }}{{ s.title }}</text>
               <text v-if="s.roomCode && s.syncMode === 'lan'" class="room-tag room-tag-lan">📶 {{ s.roomCode }}</text>
               <text v-else-if="s.roomCode" class="room-tag">☁️ {{ s.roomCode }}</text>
             </view>

@@ -21,8 +21,8 @@ const cors = {
   'cache-control': 'no-store',
 };
 const actions = {
-  score: ['ping', 'create', 'join', 'push', 'meta', 'profile', 'leave'],
-  party: ['create', 'join', 'profile', 'start', 'vote', 'reset', 'kick', 'leave', 'close'],
+  score: ['ping', 'create', 'join', 'push', 'meta', 'profile', 'leave', 'archive', 'reopen'],
+  party: ['create', 'join', 'profile', 'start', 'vote', 'reset', 'kick', 'retire', 'leave', 'close'],
 };
 const json = (result: Row, status = 200) => Response.json(result, { headers: cors, status });
 async function decode(request: Request) {
@@ -88,7 +88,7 @@ async function admit(
         then playbox_private.allow_request('global:'||$2,case when $2='create' then creates else 600 end)
         else false end
     when not playbox_private.allow_request(bucket||':write',180,$4) then false
-    when $5='score' and $2 in ('push','meta','profile') then
+    when $5='score' and $2 in ('push','meta','profile','archive','reopen') then
       (select playbox_private.allow_request('score:'||a.code,room_writes,$4)
        from playbox_private.room_access a where a.ticket=$6 and a.code=$7)
     else true end as allowed

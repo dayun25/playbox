@@ -87,6 +87,8 @@ describe('联机接口与最小日志', () => {
   it('游标翻页、凭证复用、离线队列分批上传', async () => {
     const request = vi.fn((o) => {
       const req = o.data.req;
+      if (req.action === 'push')
+        return o.success({ statusCode: 200, data: { ok:true, acceptedIds:req.events.map((e: ScoreEvent) => e.id) } });
       o.success({
         statusCode: 200,
         data:
@@ -188,10 +190,43 @@ describe('联机接口与最小日志', () => {
     });
     await vi.advanceTimersByTimeAsync(300);
     expect(request).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(4800);
+    expect(request).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(request.mock.calls[3][0].data.req).toMatchObject({ action:'sync', after:0, version:1 });
     socket.onClose.mock.calls[0][0]();
     await vi.advanceTimersByTimeAsync(3100);
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenCalledTimes(5);
     expect(status).toHaveBeenLastCalledWith('polling');
+    stop();
+  });
+  it('流水恰好满一页时允许终止空页，不能丢掉此前的 100 笔', async () => {
+    const events = Array.from({length:100}, (_,i) => ({ id:'e'+i }));
+    const request = vi.fn(o => o.success({statusCode:200,data:{
+      ...page,cursor:100,more:o.data.req.action==='join',
+      events:o.data.req.action==='join'?events:[],
+    }}));
+    vi.stubGlobal('uni',{request});
+    const result = await createMemfireAdapter().fetchRoom(code);
+    expect(result?.events).toEqual(events);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('进房资料尚未提交时跳过名单，下次必须重读名单但不重放已接收的流水', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn(o => o.success({ statusCode: 200, data: {
+      ...page, cursor: 8, version: 6, events: o.data.req.after === 8 ? [] : [{ id: 'e8' }],
+    } }));
+    vi.stubGlobal('uni', { request });
+    const onEvents = vi.fn();
+    const stop = createMemfireAdapter().subscribe(code, {
+      onEvents, onStatusChange: vi.fn(), onMetaUpdate: vi.fn().mockReturnValueOnce(false),
+    });
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(request.mock.calls[1][0].data.req.after).toBe(8);
+    expect(request.mock.calls[1][0].data.req.version).toBeUndefined();
+    expect(request.mock.calls[2][0].data.req.version).toBe(6);
+    expect(onEvents).toHaveBeenCalledTimes(1);
     stop();
   });
   it('卧底通道仅触发核对，忽略其他频道，心跳超时自动重连，退出后停止', async () => {

@@ -1,7 +1,7 @@
 import type { ScoreEvent, ScorePlayer, ScoreSession, SyncConnectionState } from '../types';
 
 export interface CloudRoomMeta {
-  management?: { host: boolean; accessId: string; memberId?: string };
+  management?: { host: boolean; accessId: string; memberId?: string; archived?: boolean; version?: number };
   roomCode: string;
   title: string;
   initialScore: number;
@@ -19,7 +19,8 @@ export interface RoomSyncPullResult {
 export interface RoomSubscribeHandlers {
   onError?: (message: string) => void;
   onEvents: (events: ScoreEvent[]) => void;
-  onMetaUpdate: (meta: CloudRoomMeta) => void;
+  /** Return false when a local edit prevents applying the received version. */
+  onMetaUpdate: (meta: CloudRoomMeta) => void | boolean;
   onStatusChange: (state: SyncConnectionState) => void;
   onPeerCountChange?: (count: number) => void;
   /** 仅用于局域网模式下回应其他新加入设备获取当前完整房间状态 */
@@ -30,6 +31,7 @@ export interface RoomSyncAdapter {
   readonly name: string;
   isConfigured: () => boolean;
   leaveRoom?: (code: string) => Promise<void>;
+  setArchived?: (code: string, archived: boolean, version: number) => Promise<CloudRoomMeta>;
   createRoom: (session: ScoreSession) => Promise<CloudRoomMeta>;
   fetchRoom: (
     roomCode: string,
