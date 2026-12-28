@@ -6,33 +6,33 @@
     <!-- 顶部栏 -->
     <view class="top-bar">
       <view class="top-left">
-        <view class="icon-btn" hover-class="ink-btn-hover" @tap="onBack">←</view>
+        <view role="button" tabindex="0" class="icon-btn" aria-label="返回" hover-class="ink-btn-hover" @tap="onBack">←</view>
         <view class="title-col">
           <text class="board-title">{{ session?.title || '计分板' }}</text>
-          <view class="sync-badge" @tap="openRoomModal">
+          <view role="button" tabindex="0" class="sync-badge" @tap="openRoomModal">
             <view class="sync-dot" :class="`st-${store.syncState}`"></view>
             <text class="sync-txt">{{ syncBadgeText }}</text>
           </view>
         </view>
       </view>
       <view class="top-right">
-        <view
+        <view role="button" tabindex="0"
           class="sync-now-btn"
           hover-class="ink-btn-hover"
           @tap="openManageModal"
         >
-          ⚙️
+          管理
         </view>
-        <view
+        <view role="button" tabindex="0"
           v-if="session && session.syncMode !== 'local' && session.roomCode"
           class="sync-now-btn"
           hover-class="ink-btn-hover"
           @tap="onManualSync"
         >
-          {{ store.manualSyncing ? '…' : '🔄' }}
+          {{ store.manualSyncing ? '刷新中' : '刷新' }}
         </view>
-        <view v-if="standings.length === 2 && !session?.archived" class="vs-btn" hover-class="ink-btn-hover" @tap="onOpenVersus">
-          🖥️ 横屏
+        <view role="button" tabindex="0" v-if="standings.length === 2 && !session?.archived" class="vs-btn" hover-class="ink-btn-hover" @tap="onOpenVersus">
+          横屏
         </view>
       </view>
     </view>
@@ -40,11 +40,11 @@
     <!-- 中部可滚动对手区（顶栏与底部自己底栏固定，仅中间牌桌内部滚动） -->
     <view v-if="store.saveFailed || pendingCount || session?.metaDirty" class="pending-strip" aria-live="polite">
       <view v-if="store.saveFailed">本地保存失败，请勿关闭页面。{{ store.syncError }}</view>
-      <view v-else-if="conflict" @tap="reviewConflict">同号流水内容不同 · 暂勿结算 <text class="retry">核对两笔</text></view>
+      <view role="button" tabindex="0" v-else-if="conflict" @tap="reviewConflict">同号流水内容不同 · 暂勿结算 <text class="retry">核对两笔</text></view>
       <block v-else>
         <text>{{ pendingCount ? pendingCount + ' 笔记分待同步' : '房间资料待同步' }}</text>
         <text v-if="store.syncError"> · {{ store.syncError }}</text>
-        <text class="retry" @tap="onManualSync">{{ store.manualSyncing ? '核对中…' : '立即同步' }}</text>
+        <text role="button" tabindex="0" class="retry" @tap="onManualSync">{{ store.manualSyncing ? '核对中…' : '立即同步' }}</text>
       </block>
     </view>
     <scroll-view v-if="session?.archived" class="board-scroll" scroll-y>
@@ -54,16 +54,16 @@
         <view v-for="s in sortedStandings" :key="s.player.id" class="rank-row">
           <text>{{ s.rank }}　{{ s.player.name }}</text><text>{{ formatScoreNumber(s.score) }}</text>
         </view>
-        <view class="ink-btn rename-btn" @tap="showHistory = true">查看流水</view>
-        <view v-if="!pendingCount && !session.metaDirty" class="ink-btn ink-btn-yellow rename-btn" @tap="showSettle = true">查看结算</view>
-        <view v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">恢复记分</view>
+        <view role="button" tabindex="0" class="ink-btn rename-btn" @tap="showHistory = true">查看流水</view>
+        <view role="button" tabindex="0" v-if="!pendingCount && !session.metaDirty" class="ink-btn ink-btn-yellow rename-btn" @tap="showSettle = true">查看结算</view>
+        <view role="button" tabindex="0" v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">恢复记分</view>
       </view>
     </scroll-view>
     <scroll-view v-else class="board-scroll" scroll-y enhanced :show-scrollbar="false">
       <view class="board-scroll-inner">
         <!-- 情况 1：房间里暂时只有自己，等待好友加入 -->
-        <view v-if="opponentStandings.length === 0" class="ink-box empty-table-card">
-      <text class="empty-table-emoji">🎴</text>
+        <view v-if="opponentStandings.length === 0" class="empty-table-card">
+      <image class="empty-table-art" src="/static/score-penguin.svg" mode="aspectFit" aria-hidden="true" />
       <text class="empty-table-title">{{ store.currentRoom ? '房间已就绪，等待好友落座' : '添加玩家，开始本地记分' }}</text>
       <text v-if="session && session.roomCode" class="empty-table-code tabular-nums">
         房间号 {{ session.roomCode }}
@@ -76,20 +76,20 @@
           hover-class="ink-btn-hover"
           open-type="share"
         >
-          📣 微信邀请好友加入
+          微信邀请好友加入
         </button>
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
-        <view
+        <view role="button" tabindex="0"
           v-if="session && session.syncMode !== 'local'"
           class="ink-btn empty-act-invite"
           hover-class="ink-btn-hover"
           @tap="onWebShareInvite"
         >
-          🔗 邀请好友进房
+          邀请好友进房
         </view>
         <!-- #endif -->
-        <view class="ink-btn empty-act-add" hover-class="ink-btn-hover" @tap="openManageModal">
+        <view role="button" tabindex="0" class="ink-btn empty-act-add" hover-class="ink-btn-hover" @tap="openManageModal">
           ＋ 手动添加玩家
         </view>
       </view>
@@ -103,7 +103,7 @@
         class="duel-card"
         :style="{ backgroundColor: item.player.color }"
       >
-        <view class="duel-head" @tap="openPlayerModal(item.player.id)">
+        <view role="button" tabindex="0" class="duel-head" @tap="openPlayerModal(item.player.id)">
           <view class="duel-name-row">
             <image
               v-if="item.player.avatarUrl"
@@ -111,27 +111,28 @@
               :src="item.player.avatarUrl"
               mode="aspectFill"
             />
-            <text v-if="item.isLeader" class="crown">👑</text>
+            <text v-if="item.isLeader" class="crown">领先</text>
             <text class="duel-name">{{ item.player.name }}</text>
           </view>
-          <text class="duel-edit">头像/改名 ✎</text>
+          <text class="duel-edit">玩家详情</text>
         </view>
 
-        <view class="duel-score-row" @tap="openPlayerModal(item.player.id)">
+        <view role="button" tabindex="0" class="duel-score-row" @tap="openPlayerModal(item.player.id)">
           <text class="duel-score tabular-nums">
             {{ formatScoreNumber(item.score) }}
           </text>
         </view>
 
+        <view class="give-caption">给对方加分，自己扣同样的分</view>
         <view class="duel-steps">
-          <view
+          <view role="button" tabindex="0"
             v-for="step in quickSteps"
             :key="`p_${step}`"
             class="step-pill step-pill-plus"
             hover-class="ink-btn-hover"
             @tap="onGiveScore(item.player.id, step)"
           >
-            给 +{{ step }}
+            给 {{ step }} 分
           </view>
         </view>
       </view>
@@ -144,20 +145,20 @@
           hover-class="ink-btn-hover"
           open-type="share"
         >
-          📣 邀请更多好友
+          邀请更多好友
         </button>
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
-        <view
+        <view role="button" tabindex="0"
           v-if="session && session.syncMode !== 'local'"
           class="duel-mini-btn duel-mini-invite"
           hover-class="ink-btn-hover"
           @tap="onWebShareInvite"
         >
-          🔗 邀请更多好友
+          邀请更多好友
         </view>
         <!-- #endif -->
-        <view class="duel-mini-btn" hover-class="ink-btn-hover" @tap="openManageModal">
+        <view role="button" tabindex="0" class="duel-mini-btn" hover-class="ink-btn-hover" @tap="openManageModal">
           ＋ 添加玩家
         </view>
       </view>
@@ -171,7 +172,7 @@
         class="ink-box player-card"
       >
         <view class="p-bar" :style="{ backgroundColor: item.player.color }"></view>
-        <view class="p-body" @tap="openPlayerModal(item.player.id)">
+        <view role="button" tabindex="0" class="p-body" @tap="openPlayerModal(item.player.id)">
           <view class="p-head">
             <view class="p-name-wrap">
               <image
@@ -180,7 +181,7 @@
                 :src="item.player.avatarUrl"
                 mode="aspectFill"
               />
-              <text v-if="item.isLeader" class="crown-sm">👑</text>
+              <text v-if="item.isLeader" class="crown-sm">领先</text>
               <text class="p-name">{{ item.player.name }}</text>
             </view>
             <text
@@ -194,12 +195,12 @@
           <text class="p-score tabular-nums">{{ formatScoreNumber(item.score) }}</text>
         </view>
         <view class="p-quick">
-          <view
-            class="pq-btn pq-plus-only"
+          <view role="button" tabindex="0"
+            class="pq-btn pq-plus-only" :aria-label="'给' + item.player.name + firstStep + '分'"
             hover-class="ink-btn-hover"
             @tap="onGiveScore(item.player.id, firstStep)"
           >
-            给 +{{ firstStep }}
+            给 {{ firstStep }} 分
           </view>
         </view>
       </view>
@@ -213,20 +214,20 @@
           hover-class="ink-btn-hover"
           open-type="share"
         >
-          📣 微信邀请好友加入
+          微信邀请好友加入
         </button>
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
-        <view
+        <view role="button" tabindex="0"
           v-if="session && session.syncMode !== 'local'"
           class="add-card-btn add-card-invite"
           hover-class="ink-btn-hover"
           @tap="onWebShareInvite"
         >
-          🔗 邀请好友进房
+          邀请好友进房
         </view>
         <!-- #endif -->
-        <view
+        <view role="button" tabindex="0"
           class="add-card-btn"
           hover-class="ink-btn-hover"
           @tap="openManageModal"
@@ -241,7 +242,7 @@
     <!-- 底部专属「我的战绩 + 流水」固定底栏 -->
     <view v-if="!session?.archived" class="dock-bar">
       <view class="self-dock-inner">
-        <view class="self-dock-left" hover-class="ink-btn-hover" @tap="openWechatClaimModal">
+        <view role="button" tabindex="0" class="self-dock-left" hover-class="ink-btn-hover" @tap="openWechatClaimModal">
           <view
             class="self-dock-avatar-wrap"
             :style="{ backgroundColor: myStanding?.player.color || '#FFD233' }"
@@ -256,14 +257,14 @@
           </view>
           <view class="self-dock-meta">
             <view class="self-dock-name-row">
-              <text v-if="myStanding?.isLeader" class="self-dock-crown">👑</text>
+              <text v-if="myStanding?.isLeader" class="self-dock-crown">领先</text>
               <text class="self-dock-name">
                 {{ myStanding?.player.name || appStore.nickname || '设置名片' }}
               </text>
               <text class="self-tag-sm">我</text>
             </view>
             <text class="self-dock-sub">
-              {{ myStanding ? `第 ${myStanding.rank} 名 · 点此换名片` : '点此设置昵称头像' }}
+              {{ myStanding ? `第 ${myStanding.rank} 名 · 编辑名片` : '设置昵称头像' }}
             </text>
           </view>
         </view>
@@ -276,8 +277,8 @@
           >
             {{ myStanding.score > 0 ? `+${formatScoreNumber(myStanding.score)}` : formatScoreNumber(myStanding.score) }}
           </text>
-          <view class="dock-history-btn" hover-class="ink-btn-hover" @tap="showHistory = true">
-            <text class="dock-history-txt">📜 流水</text>
+          <view role="button" tabindex="0" class="dock-history-btn" hover-class="ink-btn-hover" @tap="showHistory = true">
+            <text class="dock-history-txt">流水</text>
             <text class="dock-history-count tabular-nums">
               {{ board?.activeEventCount ?? 0 }}
             </text>
@@ -288,12 +289,12 @@
 
     <!-- 弹窗 1：单人精准加分 / 微信头像昵称绑定 -->
     <view v-if="activePlayer" class="modal-mask" @tap="activePlayerId = ''">
-      <view class="ink-box sheet-card" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="玩家详情" class="ink-box sheet-card" @tap.stop>
         <view class="sheet-head">
           <view class="sheet-title-row">
             <button
               :disabled="!store.canManage && activePlayerId !== myPlayerId"
-              class="sheet-avatar-btn"
+              class="sheet-avatar-btn" aria-label="玩家头像"
               open-type="chooseAvatar"
               @chooseavatar="onChooseActivePlayerAvatar"
             >
@@ -316,19 +317,19 @@
               当前 {{ formatScoreNumber(board?.scoreMap[activePlayer.id] ?? 0) }}
             </text>
           </view>
-          <view class="close-x" @tap="activePlayerId = ''">✕</view>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="activePlayerId = ''">✕</view>
         </view>
 
         <block v-if="activePlayer.id !== myPlayerId">
           <view class="step-grid">
-            <view
+            <view role="button" tabindex="0"
               v-for="s in quickSteps"
               :key="`pp_${s}`"
               class="ink-btn step-item step-pos"
               hover-class="ink-btn-hover"
               @tap="onPlayerQuickGive(s)"
             >
-              给 +{{ s }}
+              给 {{ s }} 分
             </view>
           </view>
 
@@ -337,9 +338,9 @@
               v-model="customDeltaInput"
               class="delta-input"
               type="digit"
-              placeholder="输入给对方多少分（如 15）"
+              aria-label="给对方的分数" placeholder="给对方的分数"
             />
-            <view class="ink-btn ink-btn-primary delta-act-wide" hover-class="ink-btn-hover" @tap="onSubmitCustomGive">
+            <view role="button" tabindex="0" class="ink-btn ink-btn-primary delta-act-wide" hover-class="ink-btn-hover" @tap="onSubmitCustomGive">
               给分
             </view>
           </view>
@@ -350,22 +351,22 @@
             v-model="renameInput"
             class="rename-input"
             type="nickname"
-            placeholder="点此获取微信昵称或改名"
+            aria-label="玩家昵称" placeholder="玩家昵称"
             :maxlength="NICKNAME_LIMIT"
             @blur="onRenameBlur"
             @change="onRenameBlur"
           />
-          <view class="ink-btn rename-btn" hover-class="ink-btn-hover" @tap="onConfirmRename">保存</view>
+          <view role="button" tabindex="0" class="ink-btn rename-btn" hover-class="ink-btn-hover" @tap="onConfirmRename">保存</view>
         </view>
       </view>
     </view>
 
     <!-- 弹窗 2：玩家间划账（零和记一笔 — 麻将/扑克神器） -->
     <view v-if="showTransfer" class="modal-mask" @tap="showTransfer = false">
-      <view class="ink-box sheet-card" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="划账记分" class="ink-box sheet-card" @tap.stop>
         <view class="sheet-head">
-          <text class="sheet-title">💸 划账记一笔（谁给谁）</text>
-          <view class="close-x" @tap="showTransfer = false">✕</view>
+          <text class="sheet-title">划账记一笔（谁给谁）</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showTransfer = false">✕</view>
         </view>
 
         <view class="tf-section">
@@ -373,7 +374,7 @@
             <text class="tf-label">1. 谁赢了（得分人）</text>
           </view>
           <view class="tf-chips">
-            <view
+            <view role="button" tabindex="0"
               v-for="s in standings"
               :key="`to_${s.player.id}`"
               class="tf-chip"
@@ -388,10 +389,10 @@
         <view class="tf-section">
           <view class="tf-label-row">
             <text class="tf-label">2. 谁给分（可多选，如 3 家给 1 家）</text>
-            <text v-if="transferTo" class="tf-all" @tap="onSelectAllOthers">其余全选</text>
+            <text role="button" tabindex="0" v-if="transferTo" class="tf-all" @tap="onSelectAllOthers">其余全选</text>
           </view>
           <view class="tf-chips">
-            <view
+            <view role="button" tabindex="0"
               v-for="s in standings"
               :key="`from_${s.player.id}`"
               class="tf-chip"
@@ -409,7 +410,7 @@
         <view class="tf-section">
           <text class="tf-label">3. 每位付分人给多少分</text>
           <view class="tf-quick-row">
-            <view
+            <view role="button" tabindex="0"
               v-for="val in transferQuickValues"
               :key="val"
               class="tf-num-chip"
@@ -423,12 +424,12 @@
             v-model="transferAmount"
             class="delta-input"
             type="digit"
-            placeholder="或直接输入任意分值"
+            aria-label="任意分值" placeholder="或直接输入任意分值"
           />
           <input
             v-model="transferNote"
             class="note-input"
-            placeholder="备注（可选，如：自摸 / 清一色 / 犯规）"
+            aria-label="备注" placeholder="备注（可选，如：自摸 / 清一色 / 犯规）"
             :maxlength="16"
           />
         </view>
@@ -437,7 +438,7 @@
           {{ transferPreviewText }}
         </view>
 
-        <view class="ink-btn ink-btn-primary tf-submit" hover-class="ink-btn-hover" @tap="onSubmitTransfer">
+        <view role="button" tabindex="0" class="ink-btn ink-btn-primary tf-submit" hover-class="ink-btn-hover" @tap="onSubmitTransfer">
           确认记账
         </view>
       </view>
@@ -445,10 +446,10 @@
 
     <!-- 记分流水与同步状态 -->
     <view v-if="showHistory" class="modal-mask" @tap="showHistory = false">
-      <view class="ink-box sheet-card sheet-tall" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="记分流水" class="ink-box sheet-card history-card" @tap.stop>
         <view class="sheet-head">
-          <text class="sheet-title">📜 记分流水（{{ board?.activeEventCount || 0 }} 笔）</text>
-          <view class="close-x" @tap="showHistory = false">✕</view>
+          <text class="sheet-title">记分流水（{{ board?.activeEventCount || 0 }} 笔）</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showHistory = false">✕</view>
         </view>
         <view v-if="!board || board.history.length === 0" class="empty-tip">还没有记分流水</view>
         <scroll-view v-else class="hist-scroll" scroll-y>
@@ -466,7 +467,7 @@
                 {{ row.isUndone ? ' · 已撤销' : '' }}
               </text>
             </view>
-            <view v-if="row.canUndo && !session?.archived && !conflict && store.canManage"
+            <view role="button" tabindex="0" v-if="row.canUndo && !session?.archived && !conflict && store.canManage"
               class="ink-btn log-undo" @tap="onUndoSpecific(row.event.id)">撤销</view>
           </view>
         </scroll-view>
@@ -475,10 +476,10 @@
 
     <!-- 弹窗 4：战绩结账单（最少转账方案 + 微信分享） -->
     <view v-if="showSettle" class="modal-mask" @tap="showSettle = false">
-      <view class="ink-box sheet-card sheet-tall" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="本局结账单" class="ink-box sheet-card sheet-tall" @tap.stop>
         <view class="sheet-head">
-          <text class="sheet-title">🧾 本局结账单</text>
-          <view class="close-x" @tap="showSettle = false">✕</view>
+          <text class="sheet-title">本局结账单</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showSettle = false">✕</view>
         </view>
 
         <scroll-view class="hist-scroll" scroll-y>
@@ -514,7 +515,7 @@
 
           <view class="settle-block">
             <view class="settle-head-row">
-              <text class="settle-h">推荐结账方案（最少转账）</text>
+              <text class="settle-h">建议结算顺序</text>
               <text v-if="!board?.isZeroSum" class="warn-tag">非零和局仅供参考</text>
             </view>
             <view v-if="!board || board.settlement.length === 0" class="empty-tip">
@@ -527,7 +528,7 @@
                 class="tr-row"
               >
                 <text class="tr-from">{{ tr.fromName }}</text>
-                <text class="tr-arrow">→ 给 →</text>
+                <text class="tr-arrow">给</text>
                 <text class="tr-to">{{ tr.toName }}</text>
                 <text class="tr-amt tabular-nums">{{ formatScoreNumber(tr.amount) }}</text>
               </view>
@@ -538,15 +539,15 @@
         <view class="settle-actions">
           <!-- #ifdef MP-WEIXIN -->
           <button class="ink-btn ink-btn-yellow share-btn" hover-class="ink-btn-hover" open-type="share">
-            📣 转发账单到微信群
+            转发账单到微信群
           </button>
           <!-- #endif -->
           <!-- #ifndef MP-WEIXIN -->
-          <view class="ink-btn ink-btn-yellow share-btn" hover-class="ink-btn-hover" @tap="onWebShareBill">
-            📣 分享账单给好友
+          <view role="button" tabindex="0" class="ink-btn ink-btn-yellow share-btn" hover-class="ink-btn-hover" @tap="onWebShareBill">
+            分享账单给好友
           </view>
           <!-- #endif -->
-          <view v-if="!session?.archived" class="ink-btn ink-btn-danger reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
+          <view role="button" tabindex="0" v-if="!session?.archived" class="ink-btn ink-btn-danger reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
             清零开新局
           </view>
         </view>
@@ -555,12 +556,12 @@
 
     <!-- 弹窗 5：联机房间与分享（支持局域网 UDP 实时 + 跨网支付宝云/MemFire） -->
     <view v-if="showRoomModal" class="modal-mask" @tap="showRoomModal = false">
-      <view class="ink-box sheet-card" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="房间信息" class="ink-box sheet-card" @tap.stop>
         <view class="sheet-head">
           <text class="sheet-title">
-            {{ !store.currentRoom ? '本地账本' : session?.syncMode === 'lan' ? '📶 局域网实时房（免流量 ¥0）' : '☁️ 多人实时房间同步' }}
+            {{ !store.currentRoom ? '本地账本' : session?.syncMode === 'lan' ? '局域网房间' : '多人联机房间' }}
           </text>
-          <view class="close-x" @tap="showRoomModal = false">✕</view>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showRoomModal = false">✕</view>
         </view>
 
         <!-- 局域网实时房 -->
@@ -574,20 +575,20 @@
             提示：请让同桌好友连在同一个 Wi-Fi（或连你开的手机热点），对方打开「全能计分板」大厅会自动搜到本房间并一键加入。
           </text>
           <view class="room-btns">
-            <view class="ink-btn room-btn" hover-class="ink-btn-hover" @tap="onCopyRoomCode">复制房间号</view>
-            <view class="ink-btn room-btn-lan" hover-class="ink-btn-hover" @tap="onManualSync">🔄 同步一下</view>
+            <view role="button" tabindex="0" class="ink-btn room-btn" hover-class="ink-btn-hover" @tap="onCopyRoomCode">复制房间号</view>
+            <view role="button" tabindex="0" class="ink-btn room-btn-lan" hover-class="ink-btn-hover" @tap="onManualSync">同步一下</view>
             <!-- #ifdef MP-WEIXIN -->
             <button class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" open-type="share">
               转发邀请
             </button>
             <!-- #endif -->
             <!-- #ifndef MP-WEIXIN -->
-            <view class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
+            <view role="button" tabindex="0" class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
               分享链接
             </view>
             <!-- #endif -->
           </view>
-          <view
+          <view role="button" tabindex="0"
             v-if="store.isCloudConfigured"
             class="switch-mode-link"
             @tap="onUpgradeToCloud"
@@ -609,9 +610,9 @@
             <text class="rc-state">当前状态：{{ syncBadgeText }}</text>
           </view>
           <view class="room-btns">
-            <view class="ink-btn room-btn" hover-class="ink-btn-hover" @tap="onCopyRoomCode">复制房间号</view>
-            <view class="ink-btn room-btn-lan" hover-class="ink-btn-hover" @tap="onManualSync">
-              {{ store.manualSyncing ? '同步中…' : '🔄 立即同步' }}
+            <view role="button" tabindex="0" class="ink-btn room-btn" hover-class="ink-btn-hover" @tap="onCopyRoomCode">复制房间号</view>
+            <view role="button" tabindex="0" class="ink-btn room-btn-lan" hover-class="ink-btn-hover" @tap="onManualSync">
+              {{ store.manualSyncing ? '同步中…' : '立即同步' }}
             </view>
             <!-- #ifdef MP-WEIXIN -->
             <button class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" open-type="share">
@@ -619,7 +620,7 @@
             </button>
             <!-- #endif -->
             <!-- #ifndef MP-WEIXIN -->
-            <view class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
+            <view role="button" tabindex="0" class="ink-btn ink-btn-yellow room-btn" hover-class="ink-btn-hover" @tap="onWebShareInvite">
               分享链接
             </view>
             <!-- #endif -->
@@ -632,7 +633,7 @@
           <button class="ink-btn ink-btn-yellow room-btn" open-type="share">分享账本副本</button>
           <!-- #endif -->
           <!-- #ifndef MP-WEIXIN -->
-          <view class="ink-btn ink-btn-yellow room-btn" @tap="onWebShareInvite">分享账本副本</view>
+          <view role="button" tabindex="0" class="ink-btn ink-btn-yellow room-btn" @tap="onWebShareInvite">分享账本副本</view>
           <!-- #endif -->
         </block>
       </view>
@@ -640,44 +641,44 @@
 
     <!-- 弹窗 6：玩家管理 / 加人 / 改步长 -->
     <view v-if="showManage" class="modal-mask" @tap="showManage = false">
-      <view class="ink-box sheet-card" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="对局管理" class="ink-box sheet-card" @tap.stop>
         <view class="sheet-head">
-          <text class="sheet-title">⚙️ 对局管理</text>
-          <view class="close-x" @tap="showManage = false">✕</view>
+          <text class="sheet-title">对局管理</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showManage = false">✕</view>
         </view>
-        <view v-if="store.currentRoom" class="ink-btn rename-btn" @tap="exitRoom">
+        <view role="button" tabindex="0" v-if="store.currentRoom" class="ink-btn rename-btn" @tap="exitRoom">
           退出当前房间 · 保留账本
         </view>
 
-        <view v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">
+        <view role="button" tabindex="0" v-if="canArchive" class="ink-btn rename-btn" @tap="toggleArchive">
           {{ session?.archived ? '恢复记分' : '结束记分并归档' }}
         </view>
         <view v-if="!store.canManage && store.management && !store.management.host" class="tf-section">
           <text class="room-tip">可共同记分，房间设置由房主管理。需要恢复旧房间管理权时，可将席位编号交给管理员。</text>
-          <view class="ink-btn rename-btn" @tap="copyAccessId">复制席位编号</view>
+          <view role="button" tabindex="0" class="ink-btn rename-btn" @tap="copyAccessId">复制席位编号</view>
         </view>
         <view v-if="store.canManage" class="tf-section">
-          <text class="tf-label">中途新增玩家（支持获取微信昵称）</text>
+          <text class="tf-label">添加玩家</text>
           <view class="rename-row">
             <input
               v-model="newPlayerName"
               class="rename-input"
               type="nickname"
-              placeholder="输入新玩家昵称"
+              aria-label="新玩家昵称" placeholder="输入新玩家昵称"
               :maxlength="NICKNAME_LIMIT"
               @blur="(e: any) => { if (e?.detail?.value) newPlayerName = e.detail.value; }"
               @change="(e: any) => { if (e?.detail?.value) newPlayerName = e.detail.value; }"
             />
-            <view class="ink-btn ink-btn-primary rename-btn" hover-class="ink-btn-hover" @tap="onAddPlayer">
+            <view role="button" tabindex="0" class="ink-btn ink-btn-primary rename-btn" hover-class="ink-btn-hover" @tap="onAddPlayer">
               添加
             </view>
           </view>
         </view>
 
         <view v-if="store.canManage" class="tf-section">
-          <text class="tf-label">快捷步长预设</text>
+          <text class="tf-label">快捷给分</text>
           <view class="tf-quick-row">
-            <view
+            <view role="button" tabindex="0"
               v-for="preset in STEP_PRESETS"
               :key="preset.label"
               class="tf-num-chip"
@@ -703,7 +704,7 @@
                 <view v-else class="color-dot" :style="{ backgroundColor: s.player.color }"></view>
                 <text class="mp-name">{{ s.player.name }}</text>
               </view>
-              <view
+              <view role="button" tabindex="0"
                 v-if="store.canManage && standings.length > 1"
                 class="mp-del"
                 @tap="onRemovePlayer(s.player.id)"
@@ -714,7 +715,7 @@
           </view>
         </view>
 
-        <view v-if="!session?.archived" class="ink-btn ink-btn-danger manage-reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
+        <view role="button" tabindex="0" v-if="!session?.archived" class="ink-btn ink-btn-danger manage-reset-btn" hover-class="ink-btn-hover" @tap="onConfirmReset">
           清零重开一轮
         </view>
       </view>
@@ -722,11 +723,11 @@
 
     <!-- 弹窗 7：微信头像昵称认领 / 一键加入本局 -->
     <view v-if="showWechatClaim" class="modal-mask" @tap="showWechatClaim = false">
-      <view class="ink-box sheet-card" @tap.stop>
+      <view role="dialog" aria-modal="true" aria-label="设置名片" class="ink-box sheet-card" @tap.stop>
         <!-- #ifdef MP-WEIXIN -->
         <view class="sheet-head">
-          <text class="sheet-title">🙋 绑定我的微信头像和昵称</text>
-          <view class="close-x" @tap="showWechatClaim = false">✕</view>
+          <text class="sheet-title">绑定我的微信头像和昵称</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showWechatClaim = false">✕</view>
         </view>
         <text class="room-tip">
           点击头像和昵称框即可一键获取你的微信信息，进入房间后浏览器会自动记住你，下次进入无需重填。
@@ -750,7 +751,7 @@
             v-model="claimNickname"
             class="claim-nick-input"
             type="nickname"
-            placeholder="点此自动填入微信昵称"
+            aria-label="微信昵称" placeholder="点此自动填入微信昵称"
             :maxlength="NICKNAME_LIMIT"
             @blur="onClaimNicknameBlur"
             @change="onClaimNicknameBlur"
@@ -759,15 +760,15 @@
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
         <view class="sheet-head">
-          <text class="sheet-title">🙋 设置你的玩家名片</text>
-          <view class="close-x" @tap="showWechatClaim = false">✕</view>
+          <text class="sheet-title">设置你的玩家名片</text>
+          <view role="button" tabindex="0" class="close-x" aria-label="关闭" @tap="showWechatClaim = false">✕</view>
         </view>
         <text class="room-tip">
-          点击头像可随机换萌趣图标，输入你的昵称即可加入本局；同一浏览器重复进入会自动识别你是谁。
+          轻点头像换图。保存后会同步更新本机名片。
         </text>
 
         <view class="claim-profile-row">
-          <view class="claim-avatar-btn" @tap="onCycleClaimAvatar">
+          <view role="button" tabindex="0" class="claim-avatar-btn" aria-label="更换头像" @tap="onCycleClaimAvatar">
             <image
               v-if="claimAvatar"
               class="claim-avatar-img"
@@ -780,18 +781,18 @@
             v-model="claimNickname"
             class="claim-nick-input"
             type="text"
-            placeholder="输入你的昵称（如：大云）"
+            aria-label="你的昵称" placeholder="输入你的昵称（如：大云）"
             :maxlength="NICKNAME_LIMIT"
             @blur="onClaimNicknameBlur"
             @confirm="onClaimNicknameBlur"
           />
-          <view class="reroll-btn" hover-class="ink-btn-hover" @tap="onRerollClaimProfile">
-            🎲 换
+          <view role="button" tabindex="0" class="reroll-btn" hover-class="ink-btn-hover" @tap="onRerollClaimProfile">
+            换一个
           </view>
         </view>
         <!-- #endif -->
 
-        <view class="ink-btn ink-btn-primary tf-submit" hover-class="ink-btn-hover" @tap="onSubmitWechatClaim">
+        <view role="button" tabindex="0" class="ink-btn ink-btn-primary tf-submit" hover-class="ink-btn-hover" @tap="onSubmitWechatClaim">
           {{ myPlayerId ? '保存我的名片' : '进入计分板' }}
         </view>
       </view>
@@ -1002,7 +1003,7 @@ onLoad((options) => {
   if (current && (incomingRoom || options?.snapshot || (options?.id && options.id !== current.id))) {
     if (!incomingRoom || normalizeRoomCode(String(incomingRoom)) !== current.roomCode ||
         (options?.syncMode && options.syncMode !== current.syncMode)) {
-      uni.showToast({ title: '已回到当前房间，换房请先在 ⚙️ 中退出', icon: 'none', duration: 3000 });
+      uni.showToast({ title: '已回到当前房间，换房请先在 管理 中退出', icon: 'none', duration: 3000 });
     }
     store.connectLiveSync();
     return;
@@ -1537,18 +1538,13 @@ onShareAppMessage(() => {
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFFFF;
-  box-shadow: 0 2px 0 #1A1A2E;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  font-weight: 900;
-  flex-shrink: 0;
+  font-size: 24px;
+  min-width: 44px;
+  height: 44px;
+  margin-left: -8px;
 }
 
 .title-col {
@@ -1625,17 +1621,10 @@ onShareAppMessage(() => {
 }
 
 .sync-now-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFFFF;
-  box-shadow: 0 2px 0 #1A1A2E;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  line-height: 44px;
+  padding: 0 6px;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
 }
 
 .profile-pill-btn {
@@ -1692,14 +1681,13 @@ onShareAppMessage(() => {
 }
 
 .vs-btn {
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFD233;
-  box-shadow: 0 2px 0 #1A1A2E;
-  font-size: 11.5px;
-  font-weight: 900;
-  flex-shrink: 0;
+  line-height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--accent-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
 }
 
 /* ============ 2 人大屏对决 ============ */
@@ -1736,7 +1724,8 @@ onShareAppMessage(() => {
 }
 
 .crown {
-  font-size: 18px;
+  font-size: 13px;
+  flex: none;
 }
 
 .duel-name {
@@ -1745,12 +1734,9 @@ onShareAppMessage(() => {
 }
 
 .duel-edit {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: rgba(26, 26, 46, 0.72);
-  background-color: rgba(255, 255, 255, 0.65);
-  padding: 3px 9px;
-  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .duel-score-row {
@@ -1805,8 +1791,7 @@ onShareAppMessage(() => {
 }
 
 .p-bar {
-  height: 10px;
-  border-bottom: 2px solid #1A1A2E;
+  height: 7px;
 }
 
 .p-body {
@@ -1833,15 +1818,14 @@ onShareAppMessage(() => {
 }
 
 .crown-sm {
-  font-size: 13px;
+  font-size: 12px;
+  flex: none;
 }
 
 .p-name {
-  font-size: 14px;
-  font-weight: 900;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .p-delta {
@@ -2128,18 +2112,17 @@ onShareAppMessage(() => {
 
 /* ============ 仅自己时的等待入座引导卡 ============ */
 .empty-table-card {
-  padding: 26px 18px 22px;
-  background-color: #FFFFFF;
+  padding: 4vh 10px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 14px;
 }
 
-.empty-table-emoji {
-  font-size: 40px;
-  line-height: 1;
+.empty-table-art {
+  width: 156px;
+  height: 142px;
 }
 
 .empty-table-title {
@@ -2177,10 +2160,9 @@ onShareAppMessage(() => {
 
 .empty-act-add {
   width: 100%;
-  height: 42px;
-  background-color: #FFFBF0;
-  color: #1A1A2E;
-  font-size: 13.5px;
+  height: 48px;
+  background: var(--accent-yellow);
+  font-size: 16px;
 }
 
 .duel-add-row {
@@ -2281,8 +2263,8 @@ onShareAppMessage(() => {
 }
 
 .self-dock-crown {
-  font-size: 13px;
-  flex-shrink: 0;
+  font-size: 12px;
+  flex: none;
 }
 
 .self-dock-name {
@@ -2383,13 +2365,11 @@ onShareAppMessage(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 82vh;
+  max-height: 88vh;
 }
 
-.sheet-tall {
-  height: 74vh;
-}
-.archive-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sheet-tall { height: min(74vh, 620px); }
+.archive-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; margin: 0 14px 12px; }
 .archive-card .rank-row { justify-content: space-between; }
 .archive-card .rename-btn { flex: none; }
 
@@ -2425,16 +2405,12 @@ onShareAppMessage(() => {
 }
 
 .close-x {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFFFF;
+  min-width: 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 18px;
 }
 
 .step-grid {
@@ -2604,11 +2580,8 @@ onShareAppMessage(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px;
-  margin-bottom: 8px;
-  background-color: #FFFFFF;
-  border: 2px solid #1A1A2E;
-  border-radius: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--paper-rule);
 }
 
 .log-undone {
@@ -2635,14 +2608,14 @@ onShareAppMessage(() => {
 }
 
 .log-undo {
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1.5px solid #1A1A2E;
-  background-color: #FFE4E6;
-  color: #BE123C;
-  font-size: 11.5px;
+  min-width: 44px;
+  color: #a12830;
+  font-size: 14px;
   font-weight: 800;
   flex-shrink: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .settle-block {
@@ -2658,8 +2631,8 @@ onShareAppMessage(() => {
 
 .settle-h {
   display: block;
-  font-size: 13.5px;
-  font-weight: 900;
+  font-size: 15px;
+  font-weight: 800;
   margin-bottom: 8px;
 }
 
@@ -2680,11 +2653,9 @@ onShareAppMessage(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 12px;
-  margin-bottom: 6px;
-  background-color: #FFFFFF;
-  border: 2px solid #1A1A2E;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--paper-rule);
 }
 
 .rank-left {
@@ -2700,14 +2671,16 @@ onShareAppMessage(() => {
 }
 
 .rank-name {
-  font-size: 14px;
-  font-weight: 900;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .rank-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 5px;
+  overflow-wrap: anywhere;
 }
 
 .rank-score {
@@ -2817,8 +2790,8 @@ onShareAppMessage(() => {
 
 .room-btn {
   flex: 1;
-  height: 42px;
-  font-size: 13px;
+  min-height: 46px;
+  font-size: 15px;
 }
 
 .room-btn-lan {
@@ -2857,10 +2830,8 @@ onShareAppMessage(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  background-color: #FFFFFF;
-  border: 1.5px solid #1A1A2E;
-  border-radius: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--paper-rule);
 }
 
 .mp-left {
@@ -2882,5 +2853,52 @@ onShareAppMessage(() => {
   padding: 3px 9px;
   border-radius: 8px;
   border: 1px solid #1A1A2E;
+}
+.board-title { font-size: 19px; }
+.sync-txt, .self-dock-sub, .log-sub { font-size: 13px; }
+.sync-badge { min-height: 24px; }
+.give-caption { text-align: center; font-size: 14px; }
+.duel-name-row, .sheet-title-row, .mp-left, .rank-left { min-width: 0; }
+.duel-name, .duel-score, .p-score, .sheet-title, .rank-name, .mp-name { overflow-wrap: anywhere; }
+.duel-score-row { padding: clamp(12px, 4vh, 54px) 0; }
+.duel-score { font-size: clamp(64px, 12vh, 110px); }
+.duel-head, .step-pill, .pq-btn, .duel-mini-btn, .rename-btn, .step-item, .tf-num-chip, .log-undo, .mp-del { min-height: 44px; }
+.p-head { flex-wrap: wrap; }
+.p-body { min-height: 104px; }
+.p-name-wrap { gap: 6px; }
+.p-name-wrap .crown-sm, .self-dock-crown { color: #784500; }
+.p-delta, .sheet-cur { font-size: 14px; }
+.sheet-cur, .log-undo, .mp-del { flex-shrink: 0; }
+.sheet-card > view { flex-shrink: 0; }
+.sheet-card > .rename-btn, .archive-card .rename-btn { width: 100%; font-size: 15px; }
+.sheet-title { font-size: 18px; }
+.sheet-card .ink-btn-primary { color: var(--ink); background: var(--accent-yellow); }
+.sheet-card input { font-size: 16px; min-width: 0; min-height: 44px; }
+.sheet-card .tf-label, .sheet-card .log-text, .sheet-card .room-tip { font-size: 14px; }
+.mp-del { line-height: 32px; }
+.modal-mask { padding-bottom: calc(12px + var(--sa-bottom)); }
+.room-btns-col .room-btn { flex: none; }
+@media (max-width: 360px) {
+  .top-left, .top-right, .self-dock-right { gap: 4px; }
+  .board-title { font-size: 16px; }
+  .p-name-wrap { flex-wrap: wrap; }
+  .p-body { padding: 8px; }
+  .sync-now-btn { padding: 0 3px; }
+  .self-dock-score { font-size: 21px; }
+  .self-dock-sub { font-size: 11px; }
+}
+.history-card .hist-scroll { height: auto; flex: none; max-height: 62vh; }
+.history-card .log-text { font-size: 16px; }
+.p-quick .pq-btn { font-size: 16px; }
+.add-player-card .add-card-btn { background: transparent; border: 0; box-shadow: none; padding: 0; min-height: 44px; font-size: 14px; }
+.sheet-card .room-btns { flex-wrap: wrap; }
+.sheet-card .room-btns > view { min-width: 82px; }
+.sheet-card .room-btns .room-btn-lan { min-height: 46px; }
+.sheet-card .settle-actions { flex-wrap: wrap; }
+.self-dock-name-row { min-width: 0; }
+.self-dock-score { overflow-wrap: anywhere; max-width: 30vw; }
+@media (max-width: 360px) {
+  .sheet-card { padding: 12px; }
+  .sheet-card .sheet-title { font-size: 16px; }
 }
 </style>

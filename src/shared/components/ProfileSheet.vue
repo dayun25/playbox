@@ -1,5 +1,5 @@
 <template>
-  <view class="wx-sheet-mask" :class="{ undercover }" @tap="emit('close')">
+  <view class="wx-sheet-mask" @tap="emit('close')">
     <view role="dialog" aria-modal="true" aria-labelledby="profile-title" class="ink-box wx-sheet-card" @tap.stop>
       <!-- #ifdef MP-WEIXIN -->
       <view class="wx-sheet-head">
@@ -35,7 +35,7 @@
         <view role="button" tabindex="0" class="wx-sheet-close" aria-label="关闭名片" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc">
-        {{ inviteCode ? '即将加入房间 ' + inviteCode + '，其他玩家会看到你的昵称和头像。' : '计分板和谁是卧底共用本机名片。点击头像可换图，保存后用于下次入座。' }}
+        {{ inviteCode ? '即将加入房间 ' + inviteCode + '，其他玩家会看到你的昵称和头像。' : '计分板和谁是卧底共用这张名片。轻点头像换图，下次入座时生效。' }}
       </text>
 
       <view class="wx-sheet-row">
@@ -58,7 +58,7 @@
           @confirm="onAuthNicknameBlur"
         />
         <view role="button" tabindex="0" class="wx-reroll-chip" hover-class="ink-btn-hover" @tap="onRerollAuthProfile">
-          {{ undercover ? '随机' : '🎲 随机' }}
+          随机
         </view>
       </view>
       <!-- #endif -->
@@ -181,8 +181,8 @@ function onRerollAuthProfile() {
 }
 
 .wx-sheet-close {
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1.5px solid #1a1a2e;
   background-color: #ffffff;
@@ -194,7 +194,7 @@ function onRerollAuthProfile() {
 }
 
 .wx-sheet-desc {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
   color: #5c5e74;
   font-weight: 600;
@@ -206,8 +206,7 @@ function onRerollAuthProfile() {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 14px;
-  border: 2px solid #1a1a2e;
+  border-radius: 10px;
   background-color: #ffffff;
 }
 
@@ -215,7 +214,7 @@ function onRerollAuthProfile() {
   font-size: 13.5px;
   font-weight: 900;
   color: #1a1a2e;
-  width: 44px;
+  width: 34px;
   flex-shrink: 0;
 }
 
@@ -253,14 +252,14 @@ function onRerollAuthProfile() {
   flex: 1;
   min-width: 0;
   height: 38px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
   text-align: right;
   color: #1a1a2e;
 }
 
 .wx-reroll-chip {
-  padding: 6px 10px;
+  padding: 9px 10px;
   border-radius: 999px;
   border: 1.5px solid #1a1a2e;
   background-color: #ffd233;
@@ -283,13 +282,10 @@ function onRerollAuthProfile() {
 }
 
 .wx-btn-ok {
+  color: var(--ink);
+  background: var(--accent-yellow);
   flex: 1.4;
   height: 44px;
   font-size: 14.5px;
 }
-.undercover .wx-btn-ok { color: var(--ink); background: var(--accent-yellow); }
-.undercover .wx-sheet-row { border: 0; border-radius: 10px; }
-.undercover .wx-sheet-close { width: 40px; height: 40px; }
-.undercover .wx-sheet-desc { font-size: 14px; }
-.undercover .wx-nick-input { font-size: 16px; }
 </style>

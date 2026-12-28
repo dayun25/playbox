@@ -9,6 +9,7 @@ export interface ToolManifest {
   tagline: string;
   description: string;
   emoji: string;
+  art?: string;
   accentColor: string;
   badge?: string;
   entryPath: string;
@@ -23,11 +24,12 @@ export const TOOL_REGISTRY: ToolManifest[] = [
   {
     id: 'scoreboard',
     name: '全能计分板',
-    tagline: '台球 · 麻将 · 扑克 · 多人通用',
+    art: '/static/score-penguin.svg',
+    tagline: '本地记分，或联机同步',
     description: '2~12人自由加减或划账记分，自动算账，支持房间码实时同步。',
     emoji: '🧮',
     accentColor: '#FFD644',
-    badge: '支持联机',
+    badge: '2～12 人',
     entryPath: '/packages/scoreboard/pages/lobby/index',
     orientation: 'both',
     enabled: !IS_CHARADES_ONLY_RELEASE
@@ -35,11 +37,12 @@ export const TOOL_REGISTRY: ToolManifest[] = [
   {
     id: 'charades',
     name: '比划词卡',
-    tagline: '横屏举头顶 · 体感翻转猜词',
+    art: '/static/charades-rabbit.svg',
+    tagline: '一个人猜，其他人比划',
     description: '闭嘴纯肢体表演，低头答对、抬头跳过，内置四大主题与自定义词包。',
     emoji: '🎭',
     accentColor: '#7CC4FF',
-    badge: '横屏体感',
+    badge: '横屏猜词',
     entryPath: '/packages/charades/pages/home/index',
     orientation: 'landscape',
     enabled: true
@@ -47,7 +50,8 @@ export const TOOL_REGISTRY: ToolManifest[] = [
   {
     id: 'undercover',
     name: '谁是卧底',
-    tagline: '4～12 人 · 一人一部手机',
+    art: '/static/undercover-cat.svg',
+    tagline: '4～12 人，一人一部手机',
     description: '创建或加入联机房间，房主选题，大家各自看词、描述和投票。',
     emoji: '🕵️',
     accentColor: '#C7B4FF',
@@ -59,7 +63,8 @@ export const TOOL_REGISTRY: ToolManifest[] = [
   {
     id: 'soup',
     name: '海龟汤',
-    tagline: '2 人起 · 一人主持，大家推理',
+    art: '/static/soup-turtle.svg',
+    tagline: '一人主持，大家推理',
     description: '4 个主题共 400 题，按标题选题或随机抽取，一起还原故事真相。',
     emoji: '🐢',
     accentColor: '#8AE5C1',

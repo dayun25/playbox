@@ -2,34 +2,38 @@
   <view class="lobby-page">
     <!-- 顶部栏（固定不随页面滚动） -->
     <view class="top-bar">
-      <view class="back-btn" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
+      <view role="button" tabindex="0" class="back-btn" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
       <text class="page-title">全能计分板</text>
       <view class="spacer"></view>
     </view>
 
     <view class="book-tabs">
-      <view class="ink-btn book-tab" :class="{ 'ink-btn-yellow': online }" @tap="online = true">联机房间</view>
-      <view class="ink-btn book-tab" :class="{ 'local-on': !online }" @tap="online = false">本地账本</view>
+      <view role="button" tabindex="0" class="book-tab" :aria-pressed="online" :class="{ 'ink-btn-yellow': online }" @tap="online = true">联机房间</view>
+      <view role="button" tabindex="0" class="book-tab" :aria-pressed="!online" :class="{ 'local-on': !online }" @tap="online = false">本地账本</view>
     </view>
     <!-- 中部可滚动内容区 -->
     <scroll-view :key="String(online)" class="lobby-scroll" scroll-y enhanced :show-scrollbar="false">
       <view class="lobby-scroll-inner">
         <!-- 新建对局卡片（无需选人数，开房后好友进房自动加入） -->
-        <view class="ink-box setup-card">
-      <view class="card-head">
-        <text class="card-title">{{ online ? '开一间联机房' : '新建本地账本' }}</text>
+        <view class="setup-card">
+      <view class="setup-intro">
+        <view>
+          <view class="card-title">{{ online ? '开一间联机房' : '新建本地账本' }}</view>
+          <view class="card-tip">{{ online ? '分享房间号，大家一起记分' : '一台手机记分，账本保存在本机' }}</view>
+        </view>
+        <image class="mascot" src="/static/score-penguin.svg" mode="aspectFit" aria-hidden="true" />
       </view>
 
       <!-- 对局标题 -->
       <input
         v-model="form.title"
         class="title-input"
-        placeholder="对局名称（如：周五麻将局 / 桌游局）"
+        aria-label="对局名称" placeholder="对局名称，例如周五麻将局"
         :maxlength="16"
       />
 
       <!-- 房主微信名片条 -->
-      <view class="host-card" hover-class="ink-btn-hover" @tap="openWechatAuthModal('profile')">
+      <view role="button" tabindex="0" class="host-card" hover-class="ink-btn-hover" @tap="openWechatAuthModal('profile')">
         <view class="host-left">
           <image
             v-if="appStore.avatarUrl"
@@ -47,13 +51,13 @@
             <!-- #endif -->
             <!-- #ifndef MP-WEIXIN -->
             <text class="host-name">
-              {{ appStore.nickname && appStore.nickname !== '我' ? appStore.nickname : '点击设置你的玩家昵称' }}
+              {{ appStore.nickname && appStore.nickname !== '我' ? appStore.nickname : '设置你的昵称' }}
             </text>
-            <text class="host-sub">开局后将展示你的昵称与头像</text>
+            <text class="host-sub">入座时使用这张名片</text>
             <!-- #endif -->
           </view>
         </view>
-        <text class="host-action">{{ appStore.hasWechatProfile ? '更换' : '获取 →' }}</text>
+        <text class="host-action">{{ appStore.hasWechatProfile ? '编辑名片' : '设置名片' }}</text>
       </view>
 
       <!-- 初始分 -->
@@ -61,18 +65,18 @@
         <view class="adv-col">
           <text class="block-label">每人初始分</text>
           <view class="init-chips">
-            <view
+            <view role="button" tabindex="0"
               v-for="v in [0, 100]"
               :key="v"
-              class="mini-chip"
+              class="mini-chip" :aria-pressed="form.initialScore === v"
               :class="{ 'mini-chip-on': form.initialScore === v }"
-              @tap="form.initialScore = v"
+              @tap="selectInitial(v)"
             >
-              {{ v }}
+              {{ v }}{{ form.initialScore === v ? ' ✓' : '' }}
             </view>
             <input
               v-model="form.customInitText"
-              class="mini-input"
+              class="mini-input" aria-label="自定义初始分"
               type="digit"
               placeholder="自定义"
               @blur="onCustomInitBlur"
@@ -81,26 +85,26 @@
         </view>
       </view>
 
-      <view v-if="!online" class="ink-btn btn-main-full local-on" @tap="onCreateLocal">开始本地记分</view>
+      <view role="button" tabindex="0" v-if="!online" class="ink-btn btn-main-full local-on" @tap="onCreateLocal">开始本地记分</view>
       <view v-else class="start-actions-col">
         <!-- #ifdef H5 -->
-        <view class="ink-btn ink-btn-yellow btn-main-full" @tap="onCreateCloud">创建联机房间</view>
+        <view role="button" tabindex="0" class="ink-btn ink-btn-yellow btn-main-full" @tap="onCreateCloud">创建联机房间</view>
         <!-- #endif -->
         <!-- #ifndef H5 -->
         <view class="start-sync-row">
-          <view
+          <view role="button" tabindex="0"
             class="ink-btn btn-lan"
             hover-class="ink-btn-hover"
             @tap="onCreateLan"
           >
-            📶 局域网开房 · ¥0
+            局域网开房
           </view>
-          <view
+          <view role="button" tabindex="0"
             class="ink-btn ink-btn-yellow btn-cloud"
             hover-class="ink-btn-hover"
             @tap="onCreateCloud"
           >
-            ☁️ 跨网云开房
+            跨网云开房
           </view>
         </view>
         <!-- #endif -->
@@ -108,11 +112,11 @@
     </view>
 
     <!-- 加入好友房间 -->
-    <view v-if="online" class="ink-box join-card">
+    <view v-if="online" class="join-card">
       <view class="card-head">
         <text class="card-title">加入好友房间</text>
         <!-- #ifdef H5 -->
-        <text class="card-tip">输入 6 位房间号，或直接点好友分享的链接</text>
+        <text class="card-tip">也可通过邀请链接加入</text>
         <!-- #endif -->
         <!-- #ifndef H5 -->
         <text class="card-tip">
@@ -123,8 +127,8 @@
 
       <!-- 附近同 Wi-Fi 自动发现的局域网房间 -->
       <view v-if="nearbyLanRooms.length > 0" class="lan-nearby">
-        <text class="lan-nearby-title">📶 发现同 Wi-Fi / 热点下的房间（点此秒进）</text>
-        <view
+        <text class="lan-nearby-title">附近的局域网房间</text>
+        <view role="button" tabindex="0"
           v-for="rm in nearbyLanRooms"
           :key="rm.roomCode"
           class="lan-room-row"
@@ -142,11 +146,11 @@
       <view class="join-row">
         <input
           v-model="joinCode"
-          class="code-input"
+          class="code-input" aria-label="房间号"
           placeholder="输入 6 位房间号"
           :maxlength="12"
         />
-        <view class="ink-btn ink-btn-dark join-btn" hover-class="ink-btn-hover" @tap="onJoinRoom">
+        <view role="button" tabindex="0" class="ink-btn ink-btn-dark join-btn" hover-class="ink-btn-hover" @tap="onJoinRoom">
           {{ joining ? '加入中…' : '进房' }}
         </view>
       </view>
@@ -159,10 +163,10 @@
         <text class="sec-sub">{{ online ? '点击回到房间' : '仅保存在本机' }}</text>
       </view>
       <view class="history-list">
-        <view
+        <view role="button" tabindex="0"
           v-for="s in books"
           :key="s.id"
-          class="ink-box hist-card"
+          class="hist-card"
           @tap="onOpenSession(s.id)"
         >
           <view class="hist-left">
@@ -176,7 +180,7 @@
             </text>
           </view>
           <view class="hist-actions">
-            <view class="hist-del" @tap.stop="onDeleteSession(s.id)">删</view>
+            <view role="button" tabindex="0" class="hist-del" @tap.stop="onDeleteSession(s.id)">删除</view>
           </view>
         </view>
       </view>
@@ -262,6 +266,11 @@ function openWechatAuthModal(action: PendingStartAction) {
 function finishProfile() {
   showWechatAuth.value = false;
   if (pendingAction.value !== 'profile') void runCreateAction(pendingAction.value);
+}
+
+function selectInitial(value: number) {
+  form.value.customInitText = '';
+  form.value.initialScore = value;
 }
 
 function onCustomInitBlur() {
@@ -492,13 +501,10 @@ onShareAppMessage(() => ({
 }
 
 .back-btn {
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFFFF;
-  box-shadow: 0 2px 0 #1A1A2E;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 44px;
+  width: 64px;
 }
 
 .page-title {
@@ -512,17 +518,18 @@ onShareAppMessage(() => ({
 
 .setup-card,
 .join-card {
-  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  padding: 0 2px 6px;
 }
 
 .card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .card-title {
@@ -531,9 +538,10 @@ onShareAppMessage(() => ({
 }
 
 .card-tip {
-  font-size: 11px;
-  font-weight: 700;
-  color: #5C5E74;
+  font-size: 14px;
+  margin-top: 6px;
+  line-height: 1.5;
+  color: var(--ink-muted);
 }
 
 .title-input {
@@ -575,10 +583,7 @@ onShareAppMessage(() => ({
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFBF0;
+  padding: 6px 0;
 }
 
 .host-left {
@@ -633,13 +638,10 @@ onShareAppMessage(() => ({
 }
 
 .host-action {
-  font-size: 12px;
-  font-weight: 900;
-  color: #0F766E;
-  background-color: #CCFBF1;
-  border: 1.5px solid #1A1A2E;
-  padding: 4px 10px;
-  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #484269;
+  line-height: 44px;
   flex-shrink: 0;
 }
 
@@ -662,7 +664,7 @@ onShareAppMessage(() => ({
 
 .mini-chip {
   flex: 1;
-  height: 32px;
+  height: 44px;
   border: 1.5px solid #1A1A2E;
   border-radius: 9px;
   background-color: #FFFBF0;
@@ -674,12 +676,13 @@ onShareAppMessage(() => ({
 }
 
 .mini-chip-on {
-  background-color: #5EEAD4;
+  background: #ffe799;
+  border-width: 2px;
 }
 
 .mini-input {
   flex: 1;
-  height: 32px;
+  height: 44px;
   padding: 0 8px;
   border: 1.5px solid #1A1A2E;
   border-radius: 9px;
@@ -723,15 +726,27 @@ onShareAppMessage(() => ({
 
 .book-tabs {
   display: flex;
-  gap: 10px;
   flex-shrink: 0;
+  border-bottom: 1px solid var(--paper-rule);
 }
 .book-tab {
   flex: 1;
-  height: 42px;
-  font-size: 15px;
+  text-align: center;
+  line-height: 44px;
+  color: var(--ink-muted);
+  font-size: 16px;
+  font-weight: 700;
 }
-.local-on { background-color: #8ae5c1; }
+.book-tab.ink-btn-yellow, .book-tab.local-on {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 -4px var(--ink);
+}
+.setup-intro { display: flex; align-items: center; justify-content: space-between; }
+.mascot { width: 30%; height: 92px; flex: none; }
+.setup-intro .card-title { font-size: 23px; }
+.join-card, .history-section { border-top: 1px dashed var(--paper-rule); padding-top: 18px; }
+.btn-main-full.local-on { background: var(--accent-yellow); }
 
 .lan-nearby {
   display: flex;
@@ -795,7 +810,7 @@ onShareAppMessage(() => ({
 
 .code-input {
   flex: 1;
-  height: 42px;
+  height: 48px;
   padding: 0 12px;
   border: 2px solid #1A1A2E;
   border-radius: 12px;
@@ -841,7 +856,8 @@ onShareAppMessage(() => ({
 }
 
 .hist-card {
-  padding: 12px 14px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--paper-rule);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -888,12 +904,17 @@ onShareAppMessage(() => ({
 }
 
 .hist-del {
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1.5px solid #1A1A2E;
-  background-color: #FFE4E6;
-  color: #BE123C;
-  font-size: 11.5px;
-  font-weight: 800;
+  font-size: 14px;
+  color: #a12830;
+  padding: 12px;
+  flex: none;
 }
+.title-input, .mini-input, .code-input { min-width: 0; font-size: 16px; background: white; font-weight: 500; }
+.title-input, .btn-main-full, .join-btn { height: 48px; font-size: 16px; }
+.mini-chip, .host-name { font-size: 16px; }
+.block-label { color: var(--ink); font-size: 15px; }
+.host-sub, .sec-sub, .hist-meta { font-size: 13px; }
+.hist-title { overflow-wrap: anywhere; }
+.hist-title-row { flex-wrap: wrap; }
+.hist-actions { flex-shrink: 0; }
 </style>

@@ -2,6 +2,9 @@
 import { onLaunch } from '@dcloudio/uni-app';
 import { bindGlobalWebAudioUnlock } from '@/shared/utils/audio';
 import { isH5Browser, isStandalonePWA, lockScreenOrientation } from '@/shared/utils/platform';
+// #ifdef H5
+import { bindWebControls } from '@/shared/utils/webControls';
+// #endif
 
 onLaunch(() => {
   // App 端默认以竖屏大厅启动
@@ -10,6 +13,7 @@ onLaunch(() => {
   // #ifdef H5
   bindGlobalWebAudioUnlock();
   if (typeof document !== 'undefined' && isH5Browser()) {
+    bindWebControls();
     document.documentElement.classList.add('is-h5-browser');
     if (isStandalonePWA()) {
       document.documentElement.classList.add('is-pwa-standalone');

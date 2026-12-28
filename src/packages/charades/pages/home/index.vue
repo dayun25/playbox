@@ -1,16 +1,15 @@
 <template>
   <view class="home-shell landscape-viewport landscape-adaptive">
     <!-- 左侧固定控制面板 -->
-    <view class="ink-box left-panel">
+    <view class="left-panel">
       <view class="brand-row">
         <view class="brand-left">
           <view class="brand-top-line">
-            <view class="back-hub" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
+            <view role="button" tabindex="0" class="back-hub" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
             <text class="brand-title">比划词卡</text>
           </view>
-          <text class="brand-sub">全程横屏 · 聚会破冰</text>
         </view>
-        <view class="rule-mini" hover-class="ink-btn-hover" @tap="showRules = true">玩法</view>
+        <view role="button" tabindex="0" class="rule-mini" hover-class="ink-btn-hover" @tap="showRules = true">玩法</view>
       </view>
 
       <!-- 每局时长 -->
@@ -20,21 +19,21 @@
           <text class="cfg-val">{{ durationLabel }}</text>
         </view>
         <view class="pill-grid-2">
-          <view
+          <view role="button" tabindex="0"
             v-for="item in PRESET_DURATIONS"
             :key="item.sec"
-            class="chip-btn"
+            class="chip-btn" :aria-pressed="!isCustomDuration && settings.duration === item.sec"
             :class="{ 'chip-on': !isCustomDuration && settings.duration === item.sec }"
             @tap="onSelectDuration(item.sec)"
           >
-            {{ item.label }}
+            {{ item.label }}{{ !isCustomDuration && settings.duration === item.sec ? ' ✓' : '' }}
           </view>
-          <view
+          <view role="button" tabindex="0"
             class="chip-btn"
             :class="{ 'chip-custom-on': isCustomDuration }"
             @tap="onOpenCustomDuration"
           >
-            ⏱ {{ isCustomDuration ? durationLabel : '自定义' }}
+            {{ isCustomDuration ? durationLabel : '自定义' }}
           </view>
         </view>
       </view>
@@ -43,22 +42,22 @@
     <!-- 右侧词库选关墙 -->
     <scroll-view class="right-panel" scroll-y enhanced :show-scrollbar="false">
       <!-- 顶部随机大乱斗通栏（右侧留白避开微信胶囊） -->
-      <view
+      <view role="button" tabindex="0"
         class="mix-strip"
-        :style="{ backgroundColor: mixDeck.color }"
         hover-class="tile-hover"
         @tap="onStartDeck(mixDeck.id)"
       >
+        <image class="rabbit" src="/static/charades-rabbit.svg" mode="aspectFit" aria-hidden="true" />
         <view class="mix-info">
-          <text class="mix-title">{{ mixDeck.emoji }} {{ mixDeck.title }}</text>
-          <text class="mix-sub">全部内置词库随机混洗</text>
+          <text class="mix-title">{{ mixDeck.title }}</text>
+          <text class="mix-sub">混合词库 · {{ mixDeck.words.length }} 词</text>
         </view>
         <view class="mix-go">开玩</view>
       </view>
 
       <!-- 2x2 四大融合分类卡片墙 -->
       <view class="deck-grid-2">
-        <view
+        <view role="button" tabindex="0"
           v-for="item in builtinDecks"
           :key="item.id"
           class="deck-tile"
@@ -66,7 +65,10 @@
           hover-class="tile-hover"
           @tap="onStartDeck(item.id)"
         >
-          <text class="deck-emoji">{{ item.emoji }}</text>
+          <view class="deck-top">
+            <text class="deck-emoji">{{ item.emoji }}</text>
+            <text class="deck-count">{{ item.words.length }} 词</text>
+          </view>
           <view class="deck-text">
             <text class="deck-title">{{ item.title }}</text>
             <text class="deck-meta">{{ item.subtitle }}</text>
@@ -78,10 +80,10 @@
       <block v-if="customDecks.length > 0">
         <view class="sub-head">
           <text class="sub-title">我的自定义词包</text>
-          <text class="sub-tip">仅存本地 · 点击开玩</text>
+          <text class="sub-tip">仅保存在本机</text>
         </view>
         <view class="deck-grid-2 custom-grid">
-          <view
+          <view role="button" tabindex="0"
             v-for="item in customDecks"
             :key="item.id"
             class="deck-tile"
@@ -92,7 +94,7 @@
             <text class="deck-emoji">{{ item.emoji }}</text>
             <view class="deck-text">
               <text class="deck-title">{{ item.title }}</text>
-              <text class="deck-meta">自定义词包</text>
+              <text class="deck-meta">{{ item.words.length }} 词</text>
             </view>
           </view>
         </view>
@@ -101,21 +103,21 @@
 
     <!-- 自定义时长浮层（15秒 ~ 10分钟） -->
     <view v-if="showCustomDuration" class="modal-mask" @tap="showCustomDuration = false">
-      <view class="ink-box dur-card" @tap.stop>
+      <view class="ink-box dur-card" role="dialog" aria-label="自定义时长" aria-modal="true" @tap.stop>
         <view class="dur-head">
           <text class="dur-title">自定义每局时长</text>
-          <text class="dur-range">支持 15秒 ~ 10分钟</text>
+          <text class="dur-range">15 秒到 10 分钟</text>
         </view>
 
         <view class="dur-stepper">
-          <view class="ink-btn step-btn" hover-class="ink-btn-hover" @tap="setDraftDuration(draftDuration - 15)">
+          <view role="button" tabindex="0" class="ink-btn step-btn" hover-class="ink-btn-hover" @tap="setDraftDuration(draftDuration - 15)">
             -15秒
           </view>
           <view class="dur-readout">
             <text class="dur-big tabular-nums">{{ draftTimerDisplay }}</text>
             <text class="dur-label-sub">{{ draftDurationLabel }}</text>
           </view>
-          <view class="ink-btn step-btn" hover-class="ink-btn-hover" @tap="setDraftDuration(draftDuration + 15)">
+          <view role="button" tabindex="0" class="ink-btn step-btn" hover-class="ink-btn-hover" @tap="setDraftDuration(draftDuration + 15)">
             +15秒
           </view>
         </view>
@@ -135,7 +137,7 @@
         />
 
         <view class="quick-presets">
-          <view
+          <view role="button" tabindex="0"
             v-for="item in CUSTOM_QUICK_PRESETS"
             :key="item.sec"
             class="preset-pill"
@@ -147,8 +149,8 @@
         </view>
 
         <view class="dur-actions">
-          <view class="ink-btn dur-btn-cancel" hover-class="ink-btn-hover" @tap="showCustomDuration = false">取消</view>
-          <view class="ink-btn ink-btn-primary dur-btn-ok" hover-class="ink-btn-hover" @tap="onConfirmCustomDuration">
+          <view role="button" tabindex="0" class="ink-btn dur-btn-cancel" hover-class="ink-btn-hover" @tap="showCustomDuration = false">取消</view>
+          <view role="button" tabindex="0" class="ink-btn ink-btn-primary dur-btn-ok" hover-class="ink-btn-hover" @tap="onConfirmCustomDuration">
             确定使用
           </view>
         </view>
@@ -157,28 +159,28 @@
 
     <!-- 玩法说明弹窗（横屏 3 列卡片） -->
     <view v-if="showRules" class="modal-mask" @tap="showRules = false">
-      <view class="ink-box rules-card" @tap.stop>
+      <view class="ink-box rules-card" role="dialog" aria-label="玩法" aria-modal="true" @tap.stop>
         <view class="rules-head">
-          <text class="rules-title">怎么玩「比划词卡」？</text>
-          <view class="ink-btn ink-btn-yellow rules-ok" hover-class="ink-btn-hover" @tap="showRules = false">
+          <text class="rules-title">比划词卡玩法</text>
+          <view role="button" tabindex="0" class="ink-btn ink-btn-yellow rules-ok" hover-class="ink-btn-hover" @tap="showRules = false">
             知道了
           </view>
         </view>
         <view class="rules-grid">
           <view class="rule-col">
             <text class="step-num">1</text>
-            <text class="step-h">闭嘴纯肢体表演</text>
-            <text class="step-p">猜词人把手机横屏举至额头、屏幕朝向队友；表演者全程禁言，只准用肢体和表情比划。</text>
+            <text class="step-h">只比划，不说话</text>
+            <text class="step-p">猜词人把手机横举到额头，屏幕朝向队友。队友只能用动作和表情提示。</text>
           </view>
           <view class="rule-col">
             <text class="step-num">2</text>
-            <text class="step-h">前倾答对 · 后仰跳过</text>
-            <text class="step-p">猜对向前低头，跳过向后仰头，回正后出下一题；也可随时点击左右半屏判定。</text>
+            <text class="step-h">答对或跳过</text>
+            <text class="step-p">点右半屏答对，左半屏跳过。体感模式下，{{ settings.invertTilt ? '仰头答对，低头跳过' : '低头答对，仰头跳过' }}，再回正。</text>
           </view>
           <view class="rule-col">
             <text class="step-num">3</text>
-            <text class="step-h">结算一键纠错</text>
-            <text class="step-p">误判没关系！结算页点击任意词条即可翻转「答对 / 跳过」并实时重算得分。</text>
+            <text class="step-h">复盘时可改判</text>
+            <text class="step-p">点一下判错的词条即可改判，分数和连对记录会一起更新。</text>
           </view>
         </view>
       </view>
@@ -332,14 +334,12 @@ onShareAppMessage(() => ({
 }
 
 .left-panel {
-  width: clamp(210px, 31vw, 286px);
-  height: 100%;
-  padding: clamp(8px, 2.2vh, 14px) clamp(10px, 1.6vw, 14px);
+  width: clamp(204px, 30vw, 282px);
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  gap: clamp(12px, 3vh, 22px);
+  gap: 14px;
   flex-shrink: 0;
+  padding: 0 6px;
   overflow-y: auto;
 }
 
@@ -358,42 +358,28 @@ onShareAppMessage(() => ({
 .brand-top-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
 }
 
 .back-hub {
-  padding: 3px 8px;
-  border-radius: 8px;
-  border: 1.5px solid #1A1A2E;
-  background-color: #FFFBF0;
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #1A1A2E;
+  font-size: 14px;
+  line-height: 44px;
+  font-weight: 700;
 }
 
 .brand-title {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 900;
-  line-height: 1.05;
-  color: #1A1A2E;
-}
-
-.brand-sub {
-  margin-top: 3px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #5C5E74;
+  line-height: 1.3;
+  box-shadow: inset 0 -.3em #7cc4ff;
 }
 
 .rule-mini {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 2px solid #1A1A2E;
-  box-shadow: 0 2px 0 #1A1A2E;
-  background-color: #FFFBF0;
-  font-size: 11px;
-  font-weight: 800;
-  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 44px;
+  min-width: 40px;
+  text-align: right;
 }
 
 .cfg-block {
@@ -427,79 +413,17 @@ onShareAppMessage(() => ({
 }
 
 .chip-btn {
-  border: 2px solid #1A1A2E;
-  border-radius: 9px;
-  background-color: #FFFBF0;
-  color: #1A1A2E;
-  padding: 5px 4px;
-  font-size: 11.5px;
-  font-weight: 800;
+  background: white;
+  border: 1px solid #9b998e;
+  border-radius: 10px;
+  line-height: 42px;
+  font-size: 15px;
+  font-weight: 700;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.chip-on {
-  background-color: #FFD233;
-}
-
-.chip-custom-on {
-  background-color: #5EEAD4;
-}
-
-.toggle-row {
-  display: flex;
-  gap: 5px;
-}
-
-.mini-t {
-  flex: 1;
-  border: 1.5px solid #1A1A2E;
-  border-radius: 8px;
-  padding: 4px 2px;
-  font-size: 10.5px;
-  font-weight: 800;
-  text-align: center;
-  background-color: #F4F1E8;
-  color: #5C5E74;
-}
-
-.mini-t-on {
-  background-color: #D1FAE5;
-  color: #065F46;
-}
-
-.mini-t-warn {
-  background-color: #FFEDD5;
-  color: #9A3412;
-}
-
-.custom-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 11px;
-  background-color: #1A1A2E;
-  color: #FFFBF0;
-  border-radius: 12px;
-  box-shadow: 0 3px 0 rgba(26, 26, 46, 0.25);
-}
-
-.custom-cta-text {
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.custom-cta-badge {
-  background-color: #FFD233;
-  color: #1A1A2E;
-  font-size: 10.5px;
-  font-weight: 900;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-
+.chip-on, .chip-custom-on { background: #bce2ff; border: 2px solid var(--ink); line-height: 40px; }
+.cfg-label, .cfg-val { font-size: 14px; }
 .right-panel {
   flex: 1;
   height: 100%;
@@ -508,41 +432,38 @@ onShareAppMessage(() => ({
 .mix-strip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 98px 10px 14px;
-  border: 2px solid #1A1A2E;
+  gap: 12px;
+  padding: 4px 96px 4px 8px;
+  background: var(--ink);
   border-radius: 15px;
-  box-shadow: 0 3px 0 #1A1A2E;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  color: white;
 }
 
 .mix-info {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .mix-title {
-  font-size: 15px;
-  font-weight: 900;
-  color: #1A1A2E;
+  font-size: 19px;
+  font-weight: 800;
 }
 
 .mix-sub {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(26, 26, 46, 0.78);
+  font-size: 13px;
+  color: #e6e5f4;
 }
 
 .mix-go {
-  background-color: #1A1A2E;
-  color: #FFD233;
-  font-size: 11px;
-  font-weight: 900;
-  padding: 4px 12px;
-  border-radius: 999px;
-  flex-shrink: 0;
+  background: var(--accent-yellow);
+  color: var(--ink);
+  padding: 8px 14px;
+  font-weight: 800;
+  font-size: 15px;
+  border-radius: 10px;
 }
 
 .deck-grid-2 {
@@ -553,7 +474,8 @@ onShareAppMessage(() => ({
 }
 
 .deck-tile {
-  min-height: clamp(96px, 37vh, 168px);
+  min-height: clamp(98px, calc(50vh - 66px), 182px);
+  gap: 6px;
   padding: clamp(10px, 2.6vh, 16px) clamp(12px, 1.8vw, 18px);
   border: 2px solid #1A1A2E;
   border-radius: 16px;
@@ -587,9 +509,9 @@ onShareAppMessage(() => ({
 
 .deck-meta {
   margin-top: 2px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: rgba(26, 26, 46, 0.74);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
   line-height: 1.25;
 }
 
@@ -759,13 +681,10 @@ onShareAppMessage(() => ({
 }
 
 .rule-col {
-  background-color: #FFFFFF;
-  border: 2px solid #1A1A2E;
-  border-radius: 12px;
-  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
+  padding: 8px 0;
 }
 
 .step-num {
@@ -806,7 +725,7 @@ onShareAppMessage(() => ({
   .left-panel {
     width: 100%;
     height: auto;
-    padding: 14px;
+    padding: 0;
     gap: 12px;
     overflow: visible;
   }
@@ -827,4 +746,38 @@ onShareAppMessage(() => ({
   }
 }
 /* #endif */
+.deck-top { display: flex; justify-content: space-between; align-items: center; }
+.deck-count { font-size: 13px; font-weight: 600; }
+.deck-title { font-size: 18px; }
+.deck-meta { line-height: 1.45; }
+.rabbit { width: 76px; height: 68px; }
+.rules-card, .dur-card { box-sizing: border-box; max-height: 100%; overflow-y: auto; }
+.rules-grid { gap: 14px; }
+.step-h { font-size: 16px; }
+.step-p { font-size: 14px; line-height: 1.6; }
+.step-btn, .dur-actions .ink-btn, .rules-ok { min-height: 42px; font-size: 14px; }
+.dur-btn-ok { background: var(--accent-yellow); color: var(--ink); }
+.preset-pill { padding: 10px 0; border-radius: 9px; font-size: 13px; }
+.dur-readout { min-width: 90px; }
+.quick-presets { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .home-shell { max-width: 540px; margin: auto; }
+  .deck-tile { min-height: 134px; gap: 12px; padding: 12px; }
+  .mix-strip { gap: 8px; }
+  .rabbit { width: 62px; }
+  .rules-grid { gap: 4px; }
+  .dur-card { max-width: 100%; padding: 16px 12px; }
+  .dur-stepper { gap: 8px; }
+  .preset-pill { font-size: 12px; }
+}
+@media (orientation: portrait) {
+  .home-shell { max-width: 540px; margin: auto; }
+}
+@media (orientation: landscape) and (max-height: 365px) {
+  .rabbit { height: 50px; width: 56px; }
+  .deck-tile { min-height: 98px; padding: 8px 10px; gap: 4px; }
+  .deck-emoji { font-size: 20px; }
+  .deck-title { font-size: 16px; }
+  .deck-meta { font-size: 12px; }
+}
 </style>

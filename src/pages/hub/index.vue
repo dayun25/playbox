@@ -5,38 +5,25 @@
     <!-- 顶部品牌栏与紧凑工具按钮（单屏直达核心工具） -->
     <view class="hub-header">
       <view class="brand-wrap">
-        <view class="brand-badge" @longpress="openDiagnostics">DAYUN PLAYBOX</view>
-        <text class="brand-name">大云的百宝箱</text>
-        <text class="brand-desc">朋友线下聚会神器 · 开局即玩</text>
+        <text class="brand-name" @longpress="openDiagnostics">大云的百宝箱</text>
+        <view role="button" tabindex="0" v-if="!isCharadesOnly" class="profile-pill" :aria-label="'编辑名片，' + appStore.nickname" @tap="editingProfile = true">
+          <image v-if="appStore.avatarUrl" :src="appStore.avatarUrl" mode="aspectFill" />
+          <text>{{ appStore.nickname === '我' ? '我的名片' : appStore.nickname }}</text>
+          <view class="chevron" />
+        </view>
       </view>
       <view class="header-right">
-        <view v-if="!isCharadesOnly" class="profile-pill" @tap="editingProfile = true">
-          <image v-if="appStore.avatarUrl" :src="appStore.avatarUrl" mode="aspectFill" />
-          <text>{{ appStore.nickname === '我' ? '我的名片' : appStore.nickname }}</text> ✎
-        </view>
         <view class="header-icons">
-          <button class="ink-btn feedback-btn" hover-class="ink-btn-hover" @tap="showFeedback = true">
-            问题反馈
-          </button>
-          <view
-            class="icon-toggle"
-            :class="{ 'icon-toggle-on': appStore.soundEnabled }"
-            hover-class="ink-btn-hover"
-            @tap="onToggleSound"
-          >
-            {{ appStore.soundEnabled ? '🔊' : '🔇' }}
+          <view role="button" tabindex="0" class="icon-toggle" :aria-pressed="appStore.soundEnabled" @tap="onToggleSound">
+            声音 <text :class="{ enabled: appStore.soundEnabled }">{{ appStore.soundEnabled ? '开' : '关' }}</text>
           </view>
-          <view
-            class="icon-toggle"
-            :class="{ 'icon-toggle-on': appStore.vibrateEnabled }"
-            hover-class="ink-btn-hover"
-            @tap="onToggleVibrate"
-          >
-            {{ appStore.vibrateEnabled ? '📳' : '🔕' }}
+          <view role="button" tabindex="0" class="icon-toggle" :aria-pressed="appStore.vibrateEnabled" @tap="onToggleVibrate">
+            振动 <text :class="{ enabled: appStore.vibrateEnabled }">{{ appStore.vibrateEnabled ? '开' : '关' }}</text>
           </view>
         </view>
+        <button role="button" tabindex="0" class="feedback-btn" hover-class="ink-btn-hover" @tap="showFeedback = true">问题反馈</button>
         <!-- #ifdef MP-WEIXIN -->
-        <view
+        <view role="button" tabindex="0"
           v-if="!isCharadesOnly && !cloudConfigured"
           class="cloud-pill"
           hover-class="ink-btn-hover"
@@ -53,7 +40,7 @@
     <scroll-view class="hub-scroll" scroll-y enhanced :show-scrollbar="false">
       <view class="hub-scroll-inner">
         <!-- 快速续局横幅（存在最近计分对局时展示） -->
-        <view
+        <view role="button" tabindex="0"
           v-if="!isCharadesOnly && latestSession"
           class="ink-box resume-card"
           hover-class="ink-btn-hover"
@@ -72,7 +59,7 @@
 
         <!-- 核心工具卡片列表（由 src/config/tools.ts 插件化驱动） -->
         <view class="tool-list">
-          <view
+          <view role="button" tabindex="0"
             v-for="tool in tools"
             :key="tool.id"
             class="tool-card"
@@ -80,13 +67,13 @@
             hover-class="ink-btn-hover"
             @tap="onOpenTool(tool.entryPath)"
           >
-            <view class="tool-top">
-              <view class="tool-icon-box">{{ tool.emoji }}</view>
-              <view v-if="tool.badge" class="tool-badge">{{ tool.badge }}</view>
+            <view class="tool-copy">
+              <text class="tool-name">{{ tool.name }}</text>
+              <text class="tool-tagline">{{ tool.tagline }}</text>
+              <view class="tool-go">{{ tool.badge }}<view class="chevron" /></view>
             </view>
-            <text class="tool-name">{{ tool.name }}</text>
-            <text class="tool-tagline">{{ tool.tagline }}</text>
-            <text class="tool-desc">{{ tool.description }}</text>
+            <image v-if="tool.art" class="tool-art" :src="tool.art" mode="aspectFit" aria-hidden="true" />
+            <text v-else>{{ tool.emoji }}</text>
           </view>
         </view>
       </view>
@@ -94,55 +81,55 @@
 
     <!-- #ifdef H5 -->
     <!-- 非阻断轻量悬浮指引（仅不支持原生弹窗的浏览器点击时浮现，6秒自动消失，不遮挡操作） -->
-    <view v-if="shortcutTipText" class="shortcut-float-tip" @tap="shortcutTipText = ''">
+    <view role="button" tabindex="0" v-if="shortcutTipText" class="shortcut-float-tip" @tap="shortcutTipText = ''">
       <text class="shortcut-float-txt">{{ shortcutTipText }}</text>
       <text class="shortcut-float-x">✕</text>
     </view>
 
     <!-- 网页版底部固定操作区（始终保留在下方：创建桌面快捷方式 + Android 安装包下载） -->
     <view v-if="isWebBrowser" class="web-footer">
-      <view
+      <view role="button" tabindex="0"
         class="ink-btn shortcut-btn"
         hover-class="ink-btn-hover"
         @tap="onTriggerPwaInstall"
       >
-        📲 添加桌面快捷方式
+        添加到桌面
       </view>
-      <view
+      <view role="button" tabindex="0"
         class="ink-btn apk-footer-btn"
         hover-class="ink-btn-hover"
         @tap="onOpenDownloadPage"
       >
-        📱 Android 安装包 ↗
+        下载 Android 版
       </view>
     </view>
     <!-- #endif -->
 
     <!-- 跨网云同步配置弹窗（支持 uniCloud 支付宝云免费版、微信云开发 & Supabase/MemFire） -->
     <view v-if="showCloudModal" class="modal-mask" @tap="showCloudModal = false">
-      <view class="ink-box modal-card" @tap.stop>
+      <view class="ink-box modal-card" role="dialog" aria-label="云同步配置" aria-modal="true" @tap.stop>
         <text class="modal-title">跨网云同步配置</text>
         <text class="modal-desc">
-          网页版推荐直接配置 Supabase（免备案、实时同步）；微信小程序推荐微信云开发或支付宝云。
+          按服务商填写项目提供的连接信息。
         </text>
 
         <!-- 服务商切换 -->
         <view class="provider-tabs">
-          <view
+          <view role="button" tabindex="0"
             class="provider-tab"
             :class="{ 'provider-tab-on': cloudForm.provider === 'unicloud' }"
             @tap="cloudForm.provider = 'unicloud'"
           >
             支付宝云
           </view>
-          <view
+          <view role="button" tabindex="0"
             class="provider-tab"
             :class="{ 'provider-tab-on': cloudForm.provider === 'wxcloud' }"
             @tap="cloudForm.provider = 'wxcloud'"
           >
             微信云开发
           </view>
-          <view
+          <view role="button" tabindex="0"
             class="provider-tab"
             :class="{ 'provider-tab-on': cloudForm.provider === 'memfire' }"
             @tap="cloudForm.provider = 'memfire'"
@@ -158,7 +145,7 @@
             <input
               v-model="cloudForm.unicloudEndpoint"
               class="field-input"
-              placeholder="https://xxx.api-hz.cloudbasefunction.cn/score-sync"
+              aria-label="云函数地址" placeholder="https://xxx.api-hz.cloudbasefunction.cn/score-sync"
             />
           </view>
           <view class="field-group">
@@ -166,13 +153,13 @@
             <input
               v-model="cloudForm.unicloudToken"
               class="field-input"
-              placeholder="未设置口令可留空"
+              aria-label="同步口令" placeholder="未设置口令可留空"
             />
           </view>
           <view class="field-group">
             <text class="field-label">省额度同步策略（写入即时同步 + 闲置自动降频）</text>
             <view class="poll-chips">
-              <view
+              <view role="button" tabindex="0"
                 v-for="opt in POLL_PRESETS"
                 :key="opt.sec"
                 class="poll-chip"
@@ -192,11 +179,11 @@
             <input
               v-model="cloudForm.wxcloudEnvId"
               class="field-input"
-              placeholder="例如 cloud1-xxxxxxxx"
+              aria-label="微信云开发环境 ID" placeholder="例如 cloud1-xxxxxxxx"
             />
           </view>
           <text class="modal-desc">
-            只需在微信开发者工具「云开发」新建集合 score_rooms，并将安全规则设为 {"read": true, "write": true}，无需写云函数、无需备案域名。
+            请使用已配置好计分房间服务的云开发环境。
           </text>
         </block>
 
@@ -207,7 +194,7 @@
             <input
               v-model="cloudForm.memfireUrl"
               class="field-input"
-              placeholder="https://xxxxx.supabase.co"
+              aria-label="项目地址" placeholder="https://xxxxx.supabase.co"
             />
           </view>
           <view class="field-group">
@@ -215,24 +202,24 @@
             <textarea
               v-model="cloudForm.memfireAnonKey"
               class="field-textarea"
-              placeholder="粘贴控制台的 anon public key"
+              aria-label="项目公钥" placeholder="粘贴控制台的 anon public key"
               :maxlength="512"
             />
           </view>
           <text class="modal-desc">
-            浏览器 H5 / Android App 可直接连接海外原版 Supabase（免微信域名白名单），建表 SQL 见项目 docs/memfire_setup.sql。
+            请使用项目公开密钥。
           </text>
         </block>
 
         <view class="modal-actions">
-          <view
+          <view role="button" tabindex="0"
             class="ink-btn modal-btn"
             hover-class="ink-btn-hover"
             @tap="onTestCloudConnection"
           >
             {{ testingCloud ? '测试中…' : '测试连接' }}
           </view>
-          <view class="ink-btn ink-btn-primary modal-btn-ok" hover-class="ink-btn-hover" @tap="onSaveCloudConfig">
+          <view role="button" tabindex="0" class="ink-btn ink-btn-primary modal-btn-ok" hover-class="ink-btn-hover" @tap="onSaveCloudConfig">
             保存配置
           </view>
         </view>
@@ -586,124 +573,40 @@ onShareAppMessage(() => ({
   gap: 14px;
 }
 
-.hub-header {
-  flex-shrink: 0;
+.hub-header { flex: none; }
+.brand-wrap, .header-right, .header-icons, .profile-pill, .icon-toggle {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center;
 }
-
-.hub-scroll {
-  flex: 1;
-  height: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.hub-scroll-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-bottom: 6px;
-}
-
-.brand-wrap {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.brand-badge {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  align-self: flex-start;
-  background-color: #1A1A2E;
-  color: #FFD233;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 1px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  margin-bottom: 5px;
-}
-
+.brand-wrap, .header-right { justify-content: space-between; gap: 8px; }
 .brand-name {
-  font-size: 26px;
+  font-size: clamp(22px, 6.8vw, 30px);
+  line-height: 1.25;
   font-weight: 900;
-  line-height: 1.1;
-  color: #1A1A2E;
-}
-
-.brand-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #5C5E74;
-}
-
-.header-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
   flex-shrink: 0;
-  margin-top: 22px;
+  box-shadow: inset 0 -.32em var(--accent-yellow);
+  user-select: none;
 }
-
-.profile-pill {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 4px;
-  border-radius: 20px;
-  border: 2px solid var(--ink);
-  background: white;
-  font-size: 13px;
-  font-weight: 800;
-}
-.profile-pill image { width: 26px; height: 26px; border-radius: 50%; }
-.profile-pill text { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.header-icons {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.icon-toggle {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  border: 2px solid #1A1A2E;
-  box-shadow: 0 2px 0 #1A1A2E;
-  background-color: #F4F1E8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.profile-pill { min-height: 44px; gap: 7px; min-width: 0; font-weight: 700; font-size: 15px; }
+.profile-pill image { width: 34px; height: 34px; flex: none; border-radius: 50%; }
+.profile-pill text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chevron { width: 8px; height: 8px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); flex: none; margin-right: 4px; }
+.header-icons { gap: 18px; }
+.icon-toggle, .hub-header .feedback-btn {
+  margin: 0;
+  min-height: 44px;
   font-size: 14px;
+  line-height: 44px;
+  padding: 0;
+  font-weight: 700;
+  background: transparent;
+  color: var(--ink-muted);
 }
-
-.icon-toggle-on {
-  background-color: #D1FAE5;
-}
-
-.feedback-btn {
-  height: 32px;
-  padding: 0 7px;
-  border-radius: 10px;
-  box-shadow: 0 2px 0 var(--ink);
-  font-size: 12px;
-  background: #FEF3C7;
-}
-
-@media (max-width: 355px) {
-  .brand-name { font-size: 21px; }
-  .brand-desc { font-size: 10px; }
-  .header-icons { gap: 4px; }
-  .feedback-btn { padding: 0 5px; }
-}
-
+.hub-header .feedback-btn::after { border: 0; }
+.icon-toggle text { margin-left: 6px; line-height: 22px; background: #e6e3da; padding: 0 7px; border-radius: 6px; }
+.icon-toggle .enabled { color: #075439; background: #a1efd2; }
+.hub-scroll { flex: 1; height: 0; min-height: 0; overflow: hidden; }
+.hub-scroll-inner { display: flex; flex-direction: column; gap: 16px; padding: 2px 0 8px; }
 .cloud-pill {
   display: flex;
   align-items: center;
@@ -784,69 +687,38 @@ onShareAppMessage(() => ({
   flex-shrink: 0;
 }
 
-.tool-list {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-}
-
+.tool-list { display: flex; flex-direction: column; gap: 17px; }
 .tool-card {
-  border: 2.5px solid #1A1A2E;
-  border-radius: 20px;
-  box-shadow: 0 4px 0 #1A1A2E;
-  padding: 16px 17px 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.tool-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 3px;
+  padding: 8px 8px 8px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 4px 0 var(--ink);
 }
-
-.tool-icon-box {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  background-color: rgba(255, 255, 255, 0.85);
-  border: 2px solid #1A1A2E;
+.tool-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.tool-name { font-size: clamp(22px, 6vw, 28px); line-height: 1.3; font-weight: 900; }
+.tool-tagline { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+.tool-go {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 24px;
-}
-
-.tool-badge {
-  background-color: #1A1A2E;
-  color: #FFFBF0;
-  font-size: 11px;
-  font-weight: 900;
-  padding: 4px 11px;
-  border-radius: 999px;
-}
-
-.tool-name {
-  font-size: 20px;
-  font-weight: 900;
-  color: #1A1A2E;
-}
-
-.tool-tagline {
-  font-size: 12.5px;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13px;
   font-weight: 800;
-  color: rgba(26, 26, 46, 0.82);
 }
-
-.tool-desc {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: rgba(26, 26, 46, 0.72);
+.tool-art { width: 44%; height: clamp(114px, 17vh, 167px); flex: none; }
+@media (max-height: 740px), (max-width: 355px) {
+  .tool-card { padding: 6px 6px 6px 14px; }
+  .tool-art { height: 112px; width: 41%; }
+  .tool-tagline { font-size: 13px; }
+  .tool-go { margin-top: 8px; }
 }
-
+@media (max-width: 355px) {
+  .header-icons { gap: 10px; }
+  .brand-name { font-size: 21px; }
+}
 .modal-mask {
   position: fixed;
   inset: 0;
@@ -980,7 +852,7 @@ onShareAppMessage(() => ({
 }
 
 .header-right {
-  margin-top: 2px;
+  flex-wrap: wrap;
 }
 
 .web-footer {
@@ -1020,20 +892,20 @@ onShareAppMessage(() => ({
   flex-shrink: 0;
 }
 
-.shortcut-btn {
-  flex: 1.15;
-  height: 40px;
-  background-color: #FEF3C7;
-  color: #1A1A2E;
-  font-size: 12.5px;
-}
-
-.apk-footer-btn {
+.web-footer .ink-btn {
   flex: 1;
-  height: 40px;
-  background-color: #F4F1E8;
-  color: #5C5E74;
-  font-size: 12px;
+  height: 44px;
+  font-size: 14px;
+  box-shadow: none;
+  background: transparent;
+  border: 1px solid #bbb5a4;
 }
 /* #endif */
+@media (max-height: 650px) {
+  .hub-page { gap: 6px; padding-bottom: calc(var(--sa-bottom) + 10px); }
+  .tool-list { gap: 12px; }
+  .tool-art { height: 92px; }
+  .tool-go { margin-top: 4px; }
+  .web-footer { padding-top: 4px; }
+}
 </style>

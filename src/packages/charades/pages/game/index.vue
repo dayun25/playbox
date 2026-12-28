@@ -6,25 +6,21 @@
     <!-- 阶段 1：横屏举头顶准备态 -->
     <view v-if="phase === 'ready'" class="ready-stage" @tap="onStartCountdown">
       <view class="ready-top">
-        <view class="ghost-btn" @tap.stop="onExitGame">← 返回</view>
+        <view role="button" tabindex="0" class="ghost-btn" @tap.stop="onExitGame">← 返回</view>
         <view class="deck-pill">{{ deckTitle }} · {{ durationLabel }}</view>
         <!-- #ifdef H5 -->
-        <view v-if="canRequestFullscreen" class="ghost-btn" @tap.stop="onRequestWebLandscape">
-          ⛶ 全屏横屏
+        <view role="button" tabindex="0" v-if="canRequestFullscreen" class="ghost-btn" @tap.stop="onRequestWebLandscape">
+          全屏
         </view>
         <!-- #endif -->
       </view>
 
       <view class="ready-center">
-        <text class="ready-title">请将手机横屏举至额头</text>
-        <text class="ready-sub">
-          🤐 全程禁言纯肢体表演 ·
-          {{
-            controlMode === 'tilt'
-              ? '前倾低头答对，后仰抬头跳过（也可直接点屏）'
-              : '当前为纯触屏模式：左侧跳过，右侧答对'
-          }}
-        </text>
+        <image src="/static/charades-rabbit.svg" class="ready-rabbit" mode="aspectFit" aria-hidden="true" />
+        <text class="ready-title">横举手机，屏幕朝向队友</text>
+        <text class="ready-sub">队友只比划，不说话。{{ controlMode === 'tilt'
+          ? (settings.invertTilt ? '仰头答对，低头跳过。' : '低头答对，仰头跳过。')
+          : '点左侧跳过，点右侧答对。' }}</text>
         <view
           v-if="controlMode === 'tilt'"
           class="upright-pill"
@@ -32,13 +28,13 @@
         >
           {{
             needMotionAuth
-              ? '📱 点击屏幕开始时将申请体感权限（也可点屏判定）'
+              ? '开始时会请求体感权限，也可直接点屏'
               : isUpright
-                ? '✓ 姿态已竖直，点击屏幕开玩'
-                : '请将手机竖直正对队友'
+                ? '手机已摆正，可以开始'
+                : '手机放在额头前，保持竖直'
           }}
         </view>
-        <view class="start-cta">点击屏幕开始 3 秒倒计时</view>
+        <view role="button" tabindex="0" class="start-cta">轻点开始 · 倒计时 3 秒</view>
       </view>
     </view>
 
@@ -52,13 +48,13 @@
     <!-- 阶段 3：游戏中 & 反馈遮罩 -->
     <view v-else class="play-stage">
       <view v-if="!feedbackType && phase === 'playing'" class="touch-layer">
-        <view class="touch-half touch-left" @tap="onTouchSkip"></view>
-        <view class="touch-half touch-right" @tap="onTouchCorrect"></view>
+        <view role="button" tabindex="0" class="touch-half touch-left" aria-label="跳过" @tap="onTouchSkip"></view>
+        <view role="button" tabindex="0" class="touch-half touch-right" aria-label="答对" @tap="onTouchCorrect"></view>
       </view>
 
       <view class="hud-top">
         <view class="hud-left">
-          <view class="pause-chip" @tap.stop="onPause">❚❚ 暂停</view>
+          <view role="button" tabindex="0" class="pause-chip" @tap.stop="onPause">暂停</view>
           <view class="score-chip">{{ deckTitle }} · 答对 {{ correctCount }}</view>
         </view>
         <view class="timer-pill tabular-nums" :class="{ 'timer-urgent': timeLeft <= 10 }">
@@ -93,7 +89,7 @@
             controlMode === 'tilt'
               ? waitingReturn
                 ? '请回正手机…'
-                : '前倾答对 · 后仰跳过'
+                : settings.invertTilt ? '后仰答对 · 前倾跳过' : '前倾答对 · 后仰跳过'
               : '纯触屏模式'
           }}
         </text>
@@ -102,13 +98,13 @@
 
       <!-- 暂停遮罩弹窗 -->
       <view v-if="phase === 'paused'" class="pause-mask" @tap.stop>
-        <view class="pause-card">
+        <view class="pause-card" role="dialog" aria-modal="true" aria-label="游戏暂停">
           <text class="pause-title">游戏已暂停</text>
           <text class="pause-meta">剩余 {{ timeDisplay }} · 已答对 {{ correctCount }} 题</text>
           <view class="pause-btns">
-            <view class="p-btn p-btn-green" @tap="onResume">继续游戏</view>
-            <view class="p-btn p-btn-yellow" @tap="onRestart">重开本局</view>
-            <view class="p-btn p-btn-light" @tap="onFinishEarly">结束结算</view>
+            <view role="button" tabindex="0" class="p-btn p-btn-green" @tap="onResume">继续游戏</view>
+            <view role="button" tabindex="0" class="p-btn p-btn-yellow" @tap="onRestart">重开本局</view>
+            <view role="button" tabindex="0" class="p-btn p-btn-light" @tap="onFinishEarly">结束结算</view>
           </view>
         </view>
       </view>
@@ -498,11 +494,11 @@ onUnload(() => {
 }
 
 .game-root.feedback-correct {
-  background-color: #12B872;
+  background-color: #007953;
 }
 
 .game-root.feedback-skip {
-  background-color: #F97316;
+  background-color: #b34714;
 }
 
 .ready-stage {
@@ -523,22 +519,17 @@ onUnload(() => {
 }
 
 .ghost-btn {
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  background-color: rgba(255, 255, 255, 0.12);
-  font-size: 14px;
-  font-weight: 800;
+  min-width: 60px;
+  text-align: center;
+  line-height: 42px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .deck-pill {
-  padding: 8px 16px;
-  border-radius: 999px;
-  background-color: rgba(255, 210, 51, 0.18);
-  border: 2px solid #FFD233;
-  color: #FFD233;
-  font-size: 14px;
-  font-weight: 800;
+  color: var(--accent-yellow);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .ready-center {
@@ -551,10 +542,9 @@ onUnload(() => {
 }
 
 .ready-title {
-  font-size: calc(11 * var(--ls-h));
+  font-size: min(calc(8.4 * var(--ls-h)), calc(6.5 * var(--ls-w)));
   font-weight: 900;
-  letter-spacing: 2px;
-  margin-bottom: calc(3 * var(--ls-h));
+  margin-bottom: calc(2 * var(--ls-h));
 }
 
 .ready-sub {
@@ -563,22 +553,17 @@ onUnload(() => {
   font-weight: 600;
   max-width: calc(78 * var(--ls-w));
   line-height: 1.5;
-  margin-bottom: calc(4 * var(--ls-h));
+  margin-bottom: calc(2 * var(--ls-h));
 }
 
 .upright-pill {
-  padding: 8px 18px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 800;
-  background-color: rgba(255, 255, 255, 0.14);
-  color: #E2E8F0;
+  font-size: 14px;
+  color: #d8e7ff;
   margin-bottom: calc(4 * var(--ls-h));
 }
 
 .upright-ok {
-  background-color: #12B872;
-  color: #FFFFFF;
+  color: #a1efd2;
 }
 
 .start-cta {
@@ -661,20 +646,18 @@ onUnload(() => {
 }
 
 .pause-chip {
-  padding: 7px 14px;
-  border-radius: 999px;
-  background-color: rgba(0, 0, 0, 0.28);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  font-size: 13px;
-  font-weight: 800;
+  padding: 0 16px;
+  line-height: 40px;
+  border: 2px solid white;
+  border-radius: 12px;
+  font-weight: 700;
+  flex: none;
 }
 
 .score-chip {
-  padding: 7px 14px;
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.14);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .timer-pill {
@@ -689,7 +672,7 @@ onUnload(() => {
 }
 
 .timer-urgent {
-  background-color: #FF4D4F;
+  background-color: #ad192e;
   color: #FFFFFF;
 }
 
@@ -801,7 +784,7 @@ onUnload(() => {
 }
 
 .p-btn-green {
-  background-color: #12B872;
+  background-color: #007953;
   color: #FFFFFF;
 }
 
@@ -813,5 +796,22 @@ onUnload(() => {
 .p-btn-light {
   background-color: #FFFFFF;
   color: #1A1A2E;
+}
+.ready-top { justify-content: space-between; }
+.ready-center { position: relative; padding-left: calc(24 * var(--ls-w)); }
+.ready-rabbit { position: absolute; left: 0; width: calc(26 * var(--ls-w)); height: calc(48 * var(--ls-h)); }
+.ready-sub { max-width: calc(62 * var(--ls-w)); font-size: clamp(15px, calc(4.5 * var(--ls-h)), 23px); }
+.start-cta { border-radius: 14px; }
+.timer-pill { border-radius: 12px; font-family: Arial, sans-serif; }
+.hud-bottom { color: white; font-size: 15px; }
+.hud-left { min-width: 0; }
+.countdown-num { font-family: Arial, sans-serif; transform: skewX(-7deg); text-shadow: 4px 4px white, 8px 8px #ff795d; }
+.p-btn-green { background: var(--accent-yellow); color: var(--ink); }
+.p-btn-yellow { background: white; }
+@media (max-height: 360px), (max-width: 360px) {
+  .score-chip { font-size: 12px; }
+  .hud-bottom, .upright-pill { font-size: 13px; }
+  .pause-card { width: calc(82 * var(--ls-w)); padding: 16px; }
+  .start-cta { font-size: 16px; padding: 10px 20px; }
 }
 </style>

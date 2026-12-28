@@ -3,24 +3,24 @@
     <!-- 左侧词包导航栏 -->
     <view class="cus-left">
       <view class="left-top">
-        <view class="back-chip" hover-class="ink-btn-hover" @tap="onBackHome">← 返回</view>
+        <view role="button" tabindex="0" class="back-chip" hover-class="ink-btn-hover" @tap="onBackHome">← 返回</view>
         <text class="left-title">自定义词包</text>
       </view>
 
-      <view class="ink-btn ink-btn-yellow new-btn" hover-class="ink-btn-hover" @tap="onStartCreate">
+      <view role="button" tabindex="0" class="ink-btn ink-btn-yellow new-btn" hover-class="ink-btn-hover" @tap="onStartCreate">
         ＋ 新建词包
       </view>
 
       <scroll-view class="deck-scroll" scroll-y enhanced :show-scrollbar="false">
         <view v-if="decks.length === 0" class="empty-box">
           <text class="empty-txt">还没有词包</text>
-          <view class="ink-btn demo-btn" hover-class="ink-btn-hover" @tap="onCreateDemo">
+          <view role="button" tabindex="0" class="ink-btn demo-btn" hover-class="ink-btn-hover" @tap="onCreateDemo">
             一键生成示例
           </view>
         </view>
 
         <view v-else class="deck-list">
-          <view
+          <view role="button" tabindex="0"
             v-for="item in decks"
             :key="item.id"
             class="deck-item"
@@ -30,7 +30,7 @@
             <view class="item-badge" :style="{ backgroundColor: item.color }">{{ item.emoji }}</view>
             <view class="item-meta">
               <text class="item-name">{{ item.title }}</text>
-              <text class="item-count">本地词包</text>
+              <text class="item-count">{{ item.words.length }} 个词</text>
             </view>
           </view>
         </view>
@@ -40,21 +40,21 @@
     <!-- 右侧实时编辑区（右侧顶部留白避开微信胶囊） -->
     <view class="ink-box cus-right">
       <view class="editor-top">
-        <view class="emoji-trigger" :style="{ backgroundColor: form.color }" @tap="onCycleStyle">
+        <view role="button" tabindex="0" class="emoji-trigger" :style="{ backgroundColor: form.color }" @tap="onCycleStyle">
           {{ form.emoji }}
         </view>
         <input
           v-model="form.title"
-          class="title-input"
-          placeholder="给词包起个名字（如：好友内部梗）"
+          class="title-input" aria-label="词包名称"
+          placeholder="词包名称，如好友趣事"
           :maxlength="14"
         />
-        <view class="style-hint" @tap="onCycleStyle">换配色</view>
+        <view role="button" tabindex="0" class="style-hint" @tap="onCycleStyle">换配色</view>
       </view>
 
       <view class="style-strip">
         <view class="strip-group">
-          <view
+          <view role="button" tabindex="0"
             v-for="emoji in EMOJI_OPTIONS"
             :key="emoji"
             class="mini-dot"
@@ -65,10 +65,10 @@
           </view>
         </view>
         <view class="strip-group">
-          <view
+          <view role="button" tabindex="0"
             v-for="color in COLOR_OPTIONS"
             :key="color"
-            class="mini-dot"
+            class="mini-dot" :aria-label="'配色 ' + color"
             :class="{ 'dot-on': form.color === color }"
             :style="{ backgroundColor: color }"
             @tap="form.color = color"
@@ -78,18 +78,18 @@
 
       <textarea
         v-model="form.rawWords"
-        class="words-area"
-        placeholder="每行一个词，或粘贴逗号/顿号分隔文本（自动清理序号并去重）&#10;例如：迟到王、抢麦麦霸、拍照闭眼、点菜困难症"
+        class="words-area" aria-label="词条列表"
+        placeholder="每行一个词，也可以用逗号或顿号分隔。&#10;例如：迟到王、抢麦麦霸、点菜困难症"
         :maxlength="4000"
       />
 
       <view class="editor-footer">
         <view class="stat-wrap">
-          <text class="stat-main">{{ parsed.words.length >= 3 ? '已就绪' : '至少填 3 个词' }}</text>
-          <text class="stat-sub">自动去重 · 仅存手机本地</text>
+          <text class="stat-main">{{ parsed.words.length >= 3 ? parsed.words.length + ' 个词' : '还差 ' + (3 - parsed.words.length) + ' 个词' }}</text>
+          <text class="stat-sub">自动去重，仅存本机</text>
         </view>
         <view class="footer-btns">
-          <view
+          <view role="button" tabindex="0"
             v-if="form.id"
             class="ink-btn ink-btn-danger f-btn-del"
             hover-class="ink-btn-hover"
@@ -97,8 +97,8 @@
           >
             删除
           </view>
-          <view class="ink-btn f-btn-save" hover-class="ink-btn-hover" @tap="onSaveDeck">保存</view>
-          <view class="ink-btn ink-btn-primary f-btn-play" hover-class="ink-btn-hover" @tap="onSaveAndPlay">
+          <view role="button" tabindex="0" class="ink-btn f-btn-save" hover-class="ink-btn-hover" @tap="onSaveDeck">保存</view>
+          <view role="button" tabindex="0" class="ink-btn ink-btn-primary f-btn-play" hover-class="ink-btn-hover" @tap="onSaveAndPlay">
             保存并开玩
           </view>
         </view>
@@ -274,13 +274,9 @@ function onDeleteCurrent() {
 }
 
 .back-chip {
-  padding: 5px 10px;
-  border-radius: 9px;
-  border: 2px solid #1A1A2E;
-  box-shadow: 0 2px 0 #1A1A2E;
-  background-color: #FFFFFF;
-  font-size: 11.5px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 44px;
 }
 
 .left-title {
@@ -426,8 +422,9 @@ function onDeleteCurrent() {
 .style-strip {
   display: flex;
   align-items: center;
+  gap: 12px;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
@@ -437,15 +434,15 @@ function onDeleteCurrent() {
 }
 
 .mini-dot {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  border: 1.5px solid #1A1A2E;
-  background-color: #FFFBF0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--ink);
+  background: white;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .dot-on {
@@ -481,12 +478,8 @@ function onDeleteCurrent() {
 }
 
 .stat-main {
-  font-size: 12px;
-  font-weight: 900;
-  background-color: #FFD233;
-  border: 1.5px solid #1A1A2E;
-  border-radius: 999px;
-  padding: 2px 9px;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .stat-sub {
@@ -535,6 +528,7 @@ function onDeleteCurrent() {
   }
 
   .deck-scroll {
+    flex: none;
     height: auto;
     max-height: 160px;
   }
@@ -554,4 +548,30 @@ function onDeleteCurrent() {
   }
 }
 /* #endif */
+.left-title { font-size: 18px; }
+.new-btn, .demo-btn, .footer-btns .ink-btn { min-height: 42px; font-size: 14px; }
+.footer-btns { flex-shrink: 0; }
+.footer-btns .ink-btn { white-space: nowrap; padding: 0 10px; }
+.f-btn-play { background: var(--ink); color: var(--accent-yellow); }
+.title-input { font-size: 16px; min-width: 0; height: 42px; background: white; }
+.style-hint { font-size: 13px; line-height: 40px; }
+.item-name, .empty-txt { font-size: 15px; }
+.item-count, .stat-sub { font-size: 13px; }
+.cus-right { overflow-y: auto; }
+.words-area { font-size: 16px; background: var(--bg-paper); }
+@media (orientation: portrait) {
+  .custom-shell { max-width: 540px; margin: auto; }
+  .cus-right { flex: none; overflow: visible; min-height: 420px; padding: 14px; gap: 14px; }
+  .editor-footer { flex-direction: column; align-items: stretch; gap: 12px; }
+  .stat-wrap { justify-content: space-between; }
+  .footer-btns .ink-btn { flex: 1; }
+  .strip-group { width: 100%; justify-content: space-between; }
+  .mini-dot { width: 35px; height: 35px; }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  .stat-sub { display: none; }
+  .mini-dot { width: 25px; height: 25px; }
+  .strip-group { gap: 4px; }
+  .footer-btns .ink-btn { padding: 0 7px; }
+}
 </style>

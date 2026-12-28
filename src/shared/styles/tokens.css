@@ -5,6 +5,7 @@ page {
   --bg-paper: #FFFBF0;
   --bg-paper-alt: #F6F0E0;
   --bg-card: #FFFFFF;
+  --paper-rule: #d4cfbf;
   --ink: #1A1A2E;
   --ink-muted: #5C5E74;
   --accent-yellow: #FFD233;
@@ -132,6 +133,17 @@ html.is-h5-browser .landscape-viewport {
     height: 100dvh !important;
     overflow-y: auto !important;
   }
+}
+
+[role="button"] { cursor: pointer; }
+[role="button"]:focus-visible, uni-input:focus-within, uni-textarea:focus-within {
+  outline: 3px solid #195ba5;
+  outline-offset: 2px;
+}
+[role="button"]:active { opacity: .86; }
+[role="button"]:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  .ink-btn, .deck-tile { transition: none; }
 }
 
 /* 手机浏览器按钮触感反馈与防误选 */

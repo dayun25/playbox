@@ -2,13 +2,13 @@
   <view class="vs-shell landscape-viewport landscape-force">
     <!-- 顶部悬浮控制条 -->
     <view class="vs-hud">
-      <view class="hud-chip" hover-class="ink-btn-hover" @tap="onBack">← 返回</view>
+      <view role="button" tabindex="0" class="hud-chip" hover-class="ink-btn-hover" @tap="onBack">← 返回</view>
       <view class="hud-center">
-        <view class="hud-chip" hover-class="ink-btn-hover" @tap="swapped = !swapped">⇄ 换边</view>
-        <view class="hud-chip hud-danger" hover-class="ink-btn-hover" @tap="onReset">清零</view>
+        <view role="button" tabindex="0" class="hud-chip" hover-class="ink-btn-hover" @tap="swapped = !swapped">换边</view>
+        <view role="button" tabindex="0" class="hud-chip hud-danger" hover-class="ink-btn-hover" @tap="onReset">清零</view>
         <!-- #ifdef H5 -->
-        <view v-if="canRequestFullscreen" class="hud-chip" hover-class="ink-btn-hover" @tap="onRequestFullscreen">
-          ⛶ 全屏
+        <view role="button" tabindex="0" v-if="canRequestFullscreen" class="hud-chip" hover-class="ink-btn-hover" @tap="onRequestFullscreen">
+          全屏
         </view>
         <!-- #endif -->
       </view>
@@ -21,6 +21,8 @@
         v-for="item in displayPair"
         :key="item.player.id"
         class="vs-side"
+        :role="item.player.id === myPlayerId ? 'group' : 'button'"
+        :tabindex="item.player.id === myPlayerId ? -1 : 0"
         :style="{ backgroundColor: item.player.color }"
         @tap="onGive(item.player.id, 1)"
       >
@@ -31,21 +33,24 @@
             :src="item.player.avatarUrl"
             mode="aspectFill"
           />
-          <text v-if="item.isLeader">👑 </text>
+          <text v-if="item.isLeader" class="leader">领先</text>
           <text>{{ item.player.name }}</text>
           <text v-if="item.player.id === myPlayerId" class="vs-self-tag">我</text>
         </view>
 
-        <text class="side-score tabular-nums">{{ formatScoreNumber(item.score) }}</text>
+        <text class="side-score tabular-nums" :style="{ fontSize: scoreSize }">
+          {{ formatScoreNumber(item.score) }}
+        </text>
 
         <view class="side-bottom" @tap.stop>
+          <text v-if="item.player.id === myPlayerId" class="side-hint">我的分数</text>
           <view
             v-if="item.player.id !== myPlayerId"
             class="side-btn side-btn-plus"
             hover-class="ink-btn-hover"
             @tap="onGive(item.player.id, 1)"
           >
-            给 +1
+            给对方 1 分
           </view>
         </view>
       </view>
@@ -84,6 +89,12 @@ const displayPair = computed(() => {
   return swapped.value ? list.slice().reverse() : list;
 });
 
+// Both sides share one size, including when only one score has a minus sign.
+const scoreSize = computed(() => {
+  const digits = Math.max(2, ...displayPair.value.map(item => formatScoreNumber(item.score).length));
+  return `min(calc(32 * var(--ls-h)), calc(${65 / digits} * var(--ls-w)))`;
+});
+
 onLoad(() => {
   setKeepScreenOnSafe(true);
   store.connectLiveSync();
@@ -118,7 +129,7 @@ function onUndo() {
 function onReset() {
   uni.showModal({
     title: '清零比分',
-    content: '确认把双方比分清零吗？（可在撤销中找回）',
+    content: '确认把双方比分清零吗？可在计分板流水中撤销。',
     confirmColor: '#BE123C',
     success(res) {
       if (res.confirm) {
@@ -169,14 +180,12 @@ function onBack() {
 
 .hud-chip {
   pointer-events: auto;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 2px solid #1A1A2E;
-  background-color: #FFFBF0;
-  box-shadow: 0 3px 0 #1A1A2E;
-  font-size: 12.5px;
-  font-weight: 900;
-  color: #1A1A2E;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--bg-paper);
+  line-height: 42px;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .hud-danger {
@@ -199,7 +208,8 @@ function onBack() {
 .vs-side {
   flex: 1;
   height: 100%;
-  padding: calc(var(--sa-top) + 52px) 22px calc(var(--sa-bottom) + 18px);
+  min-width: 0;
+  padding: calc(var(--sa-top) + 64px) 12px calc(var(--sa-bottom) + 16px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -207,16 +217,13 @@ function onBack() {
 }
 
 .side-name-pill {
-  background-color: rgba(255, 255, 255, 0.85);
-  border: 2px solid #1A1A2E;
-  border-radius: 999px;
-  padding: 5px 16px;
-  font-size: 16px;
-  font-weight: 900;
-  color: #1A1A2E;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 800;
+  min-height: 40px;
 }
 
 .vs-avatar {
@@ -244,6 +251,7 @@ function onBack() {
 
 .side-bottom {
   width: 100%;
+  min-height: 44px;
   max-width: 220px;
   display: flex;
   align-items: center;
@@ -252,7 +260,7 @@ function onBack() {
 }
 
 .side-btn {
-  width: 60px;
+  width: 148px;
   height: 44px;
   border-radius: 14px;
   border: 2px solid #1A1A2E;
@@ -274,5 +282,13 @@ function onBack() {
   font-size: 12px;
   font-weight: 800;
   color: rgba(26, 26, 46, 0.7);
+}
+.leader { font-size: 13px; }
+.side-hint { font-size: 15px; color: var(--ink); }
+.side-name-pill { text-align: center; overflow-wrap: anywhere; }
+.side-score { font-family: Arial, sans-serif; }
+@media (max-height: 360px), (max-width: 360px) {
+  .side-name-pill { font-size: 16px; }
+  .hud-chip { padding: 0 10px; }
 }
 </style>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>大云的百宝箱 — 朋友线下聚会神器（Android 体验版 & 在线版）</title>
-  <meta name="description" content="大云的百宝箱：朋友线下聚会游戏工具合集，内置横屏体感比划词卡（8000+规范词条 · 跨5局防相似冷却）与全能多人计分板（支持台球/麻将/扑克划账与一键结账）。" />
+  <title>大云的百宝箱 · 网页版与 Android 下载</title>
+  <meta name="description" content="在浏览器中玩比划词卡、谁是卧底和全能计分板，或下载 Android 体验版。查看版本记录、安装说明和下载线路。" />
   <meta name="theme-color" content="#FFFBF0" />
   <style>
     :root {
@@ -31,10 +31,7 @@
       margin: 0;
       font-family: var(--font-sans);
       color: var(--ink);
-      background:
-        radial-gradient(860px 440px at 92% -4%, rgba(255, 210, 51, 0.24), transparent 62%),
-        radial-gradient(640px 420px at 4% 14%, rgba(124, 196, 255, 0.20), transparent 60%),
-        var(--paper);
+      background: var(--paper);
       line-height: 1.6;
     }
     a { color: inherit; text-decoration: none; }
@@ -45,9 +42,7 @@
     /* Header */
     .header {
       position: sticky; top: 0; z-index: 40;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      background: rgba(255, 251, 240, 0.88);
+      background: var(--paper);
       border-bottom: 2px solid var(--ink);
     }
     .header-inner {
@@ -55,11 +50,6 @@
       display: flex; align-items: center; justify-content: space-between; gap: 14px;
     }
     .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 900; font-size: 17px; }
-    .brand-icon {
-      width: 36px; height: 36px; border-radius: 11px;
-      background: var(--yellow); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
-      display: inline-flex; align-items: center; justify-content: center; font-size: 20px;
-    }
     .ver-pill {
       font-size: 11.5px; font-weight: 900; padding: 2px 9px; border-radius: 999px;
       background: var(--ink); color: var(--yellow); font-variant-numeric: tabular-nums;
@@ -84,7 +74,6 @@
     }
     .btn:hover { transform: translateY(-1px); }
     .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-    .btn-primary { background: var(--green); color: #FFFFFF; }
     .btn-yellow { background: var(--yellow); color: var(--ink); }
     .btn-dark { background: var(--ink); color: #FFFFFF; }
     .btn-sm { padding: 7px 13px; font-size: 12.5px; border-width: 2px; box-shadow: 0 2px 0 var(--ink); border-radius: 10px; }
@@ -92,30 +81,48 @@
     /* Hero */
     .hero { padding: 48px 0 36px; }
     .hero-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 32px; align-items: center; }
-    .kicker {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 4px 12px; border-radius: 999px;
-      background: var(--mint); border: 2px solid var(--ink);
-      font-size: 12px; font-weight: 900; margin-bottom: 14px;
-    }
     .hero h1 { margin: 0 0 14px; font-size: clamp(32px, 4.5vw, 48px); line-height: 1.12; font-weight: 900; letter-spacing: -0.02em; }
     .hero-desc { margin: 0 0 24px; font-size: 15.5px; font-weight: 600; color: var(--ink-muted); max-width: 520px; }
     .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
     .hero-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12.5px; font-weight: 700; color: var(--ink-muted); }
 
-    .hero-preview { padding: 20px; background: var(--ink); color: #FFFBF0; display: flex; flex-direction: column; gap: 12px; }
-    .preview-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: rgba(255,251,240,0.75); }
-    .preview-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .hero-preview { display: flex; align-items: center; justify-content: center; padding: 16px 0; }
     .mini-tool {
-      border: 2px solid var(--ink); border-radius: 16px; padding: 14px; color: var(--ink);
-      display: flex; flex-direction: column; gap: 5px;
+      flex: none; width: 35%; padding: 12px 6px; text-align: center; font-weight: 800;
+      background: #7cc4ff; border: 2px solid var(--ink); border-radius: 16px;
+      box-shadow: 0 4px var(--ink); transform: rotate(-10deg);
     }
-    .mini-tool-emoji { font-size: 26px; line-height: 1; }
-    .mini-tool-name { font-size: 15px; font-weight: 900; }
-    .mini-tool-desc { font-size: 11.5px; font-weight: 700; opacity: 0.78; line-height: 1.35; }
-    .preview-foot {
-      background: rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 10px 12px;
-      font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    .mini-tool:nth-child(2) { background: var(--yellow); transform: translateY(-12px); margin: 0 -5%; z-index: 1; }
+    .mini-tool:last-child { background: #c7b4ff; transform: rotate(10deg); }
+    .mini-tool img { width: 100%; display: block; aspect-ratio: 10/9; }
+    .hero-preview-wrap { text-align: center; padding: 12px; }
+    .preview-foot { display: inline-block; margin-top: 18px; font-size: 14px; text-decoration: underline; }
+    .hero h1 span { box-shadow: inset 0 -.3em var(--yellow); }
+    .hero h1 { line-height: 1.32; }
+    .btn-primary { background: var(--yellow); color: var(--ink); }
+    .cta-row .btn-yellow { background: var(--card); }
+    .btn { min-height: 44px; white-space: normal; text-align: center; }
+    a:focus-visible, button:focus-visible { outline: 3px solid #195ba5; outline-offset: 4px; }
+    .section { scroll-margin-top: 68px; }
+    .mirror-pill, .sha-btn { min-height: 40px; }
+    .mirror-pill.active::before { content: '✓'; }
+    .dl-grid, .guide-grid { overflow-wrap: anywhere; }
+    .dl-card .dl-desc, .feat-card p, .guide-card ol, .release-bullets { font-size: 15px; line-height: 1.7; }
+    .dl-card.recommended .dl-name { padding-right: 84px; }
+    .release-card, .guide-card, .feat-card { border-top: 1px solid #c4beae; }
+    @media (max-width: 560px) {
+      .header-inner { gap: 6px; }
+      .brand { font-size: 16px; gap: 6px; }
+      .hero { padding: 24px 0 12px; }
+      .hero-grid { gap: 12px; }
+      .hero-preview-wrap { max-width: 376px; margin: auto; }
+      .cta-row .btn { flex: 1; padding: 10px 6px; }
+      .hero-meta { gap: 6px; }
+      .mini-tool { font-size: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn, .toast { transition: none; }
     }
 
     /* Section */
@@ -144,17 +151,13 @@
     .mirror-status { font-size: 12px; font-weight: 800; color: var(--ink-muted); }
 
     /* Download cards */
-    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
     .dl-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; position: relative; }
     .dl-card.recommended { background: #FFFDF4; }
     .rec-badge {
       position: absolute; top: 14px; right: 14px;
       background: var(--ink); color: var(--yellow); font-size: 11px; font-weight: 900;
       padding: 3px 10px; border-radius: 999px;
-    }
-    .dl-icon {
-      width: 46px; height: 46px; border-radius: 14px; border: 2px solid var(--ink);
-      display: flex; align-items: center; justify-content: center; font-size: 24px;
     }
     .dl-name { margin: 0; font-size: 19px; font-weight: 900; }
     .dl-desc { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
@@ -188,7 +191,7 @@
     .release-date { font-size: 12px; font-weight: 700; color: var(--ink-muted); }
     .release-bullets { margin: 0; padding-left: 18px; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
 
-    .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
     .guide-card { padding: 16px 18px; }
     .guide-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 900; }
     .guide-card ol { margin: 0; padding-left: 18px; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
@@ -203,7 +206,7 @@
     .toast {
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
       background: var(--ink); color: var(--yellow); padding: 9px 18px; border-radius: 999px;
-      font-size: 13px; font-weight: 800; opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 99;
+      font-size: 13px; font-weight: 800; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 99;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -217,7 +220,6 @@
   <header class="header">
     <div class="container header-inner">
       <a class="brand" href="#top">
-        <span class="brand-icon">🧰</span>
         <span>大云的百宝箱</span>
         <span class="ver-pill" id="header-version">v2.0.0</span>
       </a>
@@ -236,47 +238,27 @@
     <section class="hero">
       <div class="hero-grid">
         <div>
-          <div class="kicker">🎉 线下聚会工具合集 · 零广告纯离线可用</div>
-          <h1>朋友见面不冷场，<br />一个百宝箱全搞定</h1>
-          <p class="hero-desc">
-            专为线下朋友聚会打造的实体桌游风工具箱：内置<strong>横屏体感比划词卡</strong>（8,000+ 精炼规范词条，跨 5 局防相似冷却）与<strong>全能通用计分板</strong>（台球、麻将、扑克多人划账与一键结账）。
-          </p>
+          <h1>今天这桌，<br /><span>玩点什么？</span></h1>
+          <p class="hero-desc">一部手机就能比划猜词、记录比分。想玩谁是卧底？大家各用一部手机，输入同一个房间码。</p>
           <div class="cta-row">
             <a id="hero-primary-btn" class="btn btn-primary" href="#download">
               <span id="hero-primary-label">下载 Android 体验版 APK</span>
             </a>
-            <a class="btn btn-yellow" href="../">🌐 网页版直接玩（iOS/免安装）</a>
+            <a id="hero-secondary" class="btn btn-yellow" href="../">打开网页版</a>
           </div>
           <div class="hero-meta">
             <span id="hero-detect-os">正在识别设备…</span>
-            <span>·</span>
-            <span id="hero-version-meta">版本加载中…</span>
-            <span>·</span>
-            <span>支持国内多源自动测速加速</span>
+            <span id="hero-version-meta">正在读取版本…</span>
           </div>
         </div>
 
-        <div class="ink-box hero-preview">
-          <div class="preview-top">
-            <span>DAYUN PLAYBOX · 实体卡牌风</span>
-            <span>Android APK / H5 / 微信小程序</span>
+        <div class="hero-preview-wrap">
+          <div class="hero-preview" aria-hidden="true">
+            <div class="mini-tool"><img src="../static/charades-rabbit.svg" alt="" />比划词卡</div>
+            <div class="mini-tool"><img src="../static/score-penguin.svg" alt="" />全能计分板</div>
+            <div class="mini-tool"><img src="../static/undercover-cat.svg" alt="" />谁是卧底</div>
           </div>
-          <div class="preview-cards">
-            <div class="mini-tool" style="background:#7CC4FF;">
-              <span class="mini-tool-emoji">🎭</span>
-              <span class="mini-tool-name">比划词卡</span>
-              <span class="mini-tool-desc">自动横屏举头顶 · 前倾答对后仰跳过 · 跨 5 局不撞相似词</span>
-            </div>
-            <div class="mini-tool" style="background:#FFD644;">
-              <span class="mini-tool-emoji">🧮</span>
-              <span class="mini-tool-name">全能计分板</span>
-              <span class="mini-tool-desc">2~12 人通用 · 划账记一笔 · 一键算最少转账 · 联机同步</span>
-            </div>
-          </div>
-          <div class="preview-foot">
-            <span>⚡ 国内多镜像节点自动测速</span>
-            <a href="https://github.com/dayun25/playbox" target="_blank" rel="noopener noreferrer" style="color:#FFD233;">GitHub 源码 ↗</a>
-          </div>
+          <a class="preview-foot" href="https://github.com/dayun25/playbox" target="_blank" rel="noopener noreferrer">查看 GitHub 源码 ↗</a>
         </div>
       </div>
     </section>
@@ -285,17 +267,17 @@
     <section id="download" class="section">
       <div class="sec-head">
         <h2 class="sec-title">下载与体验</h2>
-        <span class="sec-sub" id="release-sync-status">正在同步 GitHub 最新版本…</span>
+        <span class="sec-sub" id="release-sync-status" role="status">正在读取版本信息…</span>
       </div>
 
       <!-- 多源加速切换栏 -->
       <div class="ink-box mirror-bar">
         <div class="mirror-pills" id="mirror-pills">
-          <button class="mirror-pill active" data-source="auto">✨ 自动优选</button>
-          <button class="mirror-pill" data-source="pages">⚡ 本站同源直链</button>
-          <button class="mirror-pill" data-source="mirror_0">🚀 国内加速 1</button>
-          <button class="mirror-pill" data-source="mirror_1">🚀 国内加速 2</button>
-          <button class="mirror-pill" data-source="github">🌐 GitHub 原链</button>
+          <button class="mirror-pill active" data-source="auto">自动选择</button>
+          <button class="mirror-pill" data-source="pages">本站直链</button>
+          <button class="mirror-pill" data-source="mirror_0">加速线路 1</button>
+          <button class="mirror-pill" data-source="mirror_1">加速线路 2</button>
+          <button class="mirror-pill" data-source="github">GitHub 原链</button>
         </div>
         <div class="mirror-right">
           <span class="mirror-status" id="mirror-status">准备测速…</span>
@@ -306,9 +288,8 @@
       <div class="dl-grid">
         <!-- Android APK -->
         <article class="ink-box dl-card" data-platform="android">
-          <div class="dl-icon" style="background:#5EEAD4;">🤖</div>
-          <h3 class="dl-name">Android 体验测试版（APK）</h3>
-          <p class="dl-desc">支持横屏原生锁定、举头顶重力感应翻转、屏幕常亮与震动反馈，微信群发安装包即可直接安装。</p>
+          <h3 class="dl-name">Android 体验版</h3>
+          <p class="dl-desc">下载 APK 安装到安卓手机。各版本包含的游戏和功能请查看对应的更新记录。</p>
           <div class="dl-meta">
             <span class="meta-chip" data-field="version">待发布 APK</span>
             <span class="meta-chip" data-field="size">Android 7.0+</span>
@@ -326,12 +307,11 @@
 
         <!-- H5 Online -->
         <article class="ink-box dl-card" data-platform="web">
-          <div class="dl-icon" style="background:#FFD644;">🌐</div>
-          <h3 class="dl-name">在线网页版（iOS / 电脑免安装）</h3>
-          <p class="dl-desc">iPhone 或电脑浏览器直接打开即玩，无需安装任何应用；支持 Safari「添加到主屏幕」获得类 App 全屏体验。</p>
+          <h3 class="dl-name">网页版</h3>
+          <p class="dl-desc">手机和电脑都能直接打开。使用 Safari 时，也可以把网页添加到主屏幕。</p>
           <div class="dl-meta">
             <span class="meta-chip">iOS / Android / PC</span>
-            <span class="meta-chip">零安装 · 随版本自动更新</span>
+            <span class="meta-chip">免安装</span>
           </div>
           <div class="dl-actions">
             <a class="btn btn-yellow" href="../">立即打开在线版 →</a>
@@ -340,32 +320,20 @@
       </div>
     </section>
 
-    <!-- Features -->
     <section id="features" class="section">
-      <div class="sec-head">
-        <h2 class="sec-title">为什么聚会更好玩</h2>
-        <span class="sec-sub">针对真实线下场景反复打磨的细节</span>
-      </div>
+      <h2 class="sec-title">网页版里有什么</h2>
       <div class="feat-grid">
-        <div class="ink-box feat-card">
-          <div style="font-size:24px;">🧠</div>
-          <h3>防相似聚类 · 跨 5 局冷却</h3>
-          <p>四大词库完成 713 个语义细簇归组与口语造句清洗，刷牙/漱口/洗脸同场绝不撞车，且连续 5 局冷却不重复。</p>
+        <div class="feat-card">
+          <h3>比划词卡</h3>
+          <p>手机横举到额头，队友用动作提示。点左侧跳过，点右侧答对，结束后可以逐词改判。</p>
         </div>
-        <div class="ink-box feat-card">
-          <div style="font-size:24px;">📱</div>
-          <h3>举头顶体感 + 触屏双保险</h3>
-          <p>低通滤波四态防误触状态机，低头答对、抬头跳过、回正出下一题；同时保留左右半屏点按与结算一键纠错。</p>
+        <div class="feat-card">
+          <h3>全能计分板</h3>
+          <p>同桌可以共用一本本地账本，也可以联机。两人对局支持横屏大字比分，记错了可在流水中撤销。</p>
         </div>
-        <div class="ink-box feat-card">
-          <div style="font-size:24px;">💸</div>
-          <h3>全能计分 · 一键算清转账</h3>
-          <p>2 人自动切大字对决（支持横屏翻牌），3~12 人支持多给一划账与精准单笔撤销，散场自动算出最少转账方案。</p>
-        </div>
-        <div class="ink-box feat-card">
-          <div style="font-size:24px;">🚀</div>
-          <h3>多源镜像 · 国内秒速下载</h3>
-          <p>每次发布自动将安装包同源镜像至发布页并配置多条国内加速通道，打开即自动测速优选最快节点。</p>
+        <div class="feat-card">
+          <h3>谁是卧底</h3>
+          <p>4～12 人联机。房主选择经典或白板，大家轮流描述并投票，结束后可查看身份和每轮票数。</p>
         </div>
       </div>
     </section>
@@ -383,35 +351,35 @@
     <section id="guide" class="section">
       <div class="sec-head">
         <h2 class="sec-title">安装与体验说明</h2>
-        <span class="sec-sub">30 秒上手</span>
+
       </div>
       <div class="guide-grid">
-        <div class="ink-box guide-card">
-          <h3>🤖 Android 手机安装 APK</h3>
+        <div class="guide-card">
+          <h3>Android 手机安装 APK</h3>
           <ol>
-            <li>点击上方「下载 Android APK」（默认已自动优选国内最快加速源）。</li>
+            <li>选择下载线路，点击「下载 Android APK」。</li>
             <li>若在微信内打开，请点右上角「···」选择「在浏览器中打开」再下载。</li>
-            <li>安装时若提示「未知来源/纯净模式」，勾选信任并继续安装即可（纯离线工具，无任何恶意权限）。</li>
+            <li>打开下载的 APK，按系统提示操作。无法安装时可直接使用网页版。</li>
           </ol>
         </div>
-        <div class="ink-box guide-card">
-          <h3>🍎 iPhone / iPad 体验方式</h3>
+        <div class="guide-card">
+          <h3>iPhone 和 iPad</h3>
           <ol>
             <li>直接使用 Safari 浏览器点击上方「立即打开在线版」。</li>
             <li>点底部「分享」图标 → 选择「添加到主屏幕」，即可像独立 App 一样全屏打开。</li>
-            <li>微信小程序正式版备案通过后也将同步上线，届时微信搜索「大云的百宝箱」即用。</li>
+
           </ol>
         </div>
       </div>
     </section>
 
     <footer class="footer">
-      <span>大云的百宝箱 · Made for offline friends & parties</span>
-      <span><a href="https://github.com/dayun25/playbox" target="_blank" rel="noopener noreferrer">GitHub 仓库</a> · 自动加速镜像由 GitHub Pages & Actions 驱动</span>
+      <span>大云的百宝箱</span>
+      <span><a href="https://github.com/dayun25/playbox" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></span>
     </footer>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <script>
     (function () {
@@ -516,6 +484,7 @@
         document.querySelectorAll("#mirror-pills .mirror-pill").forEach((btn) => {
           const key = btn.dataset.source;
           btn.classList.toggle("active", key === selectedSource);
+          btn.setAttribute("aria-pressed", String(key === selectedSource));
           const oldMs = btn.querySelector(".mirror-ms");
           if (oldMs) oldMs.remove();
           if (key !== "auto" && typeof latenciesMs[key] === "number") {
@@ -530,8 +499,8 @@
         const ms = latenciesMs[activeKey];
         const msTxt = typeof ms === "number" ? ` · ${ms}ms` : "";
         statusEl.textContent = selectedSource === "auto"
-          ? `✨ 已自动优选：${sourceLabel(activeKey)}${msTxt}`
-          : `已手动切换：${sourceLabel(activeKey)}${msTxt}`;
+          ? `自动线路 ${sourceLabel(activeKey)}${msTxt}`
+          : `当前线路 ${sourceLabel(activeKey)}${msTxt}`;
       }
 
       async function probeLatency(url, timeoutMs = 4200) {
@@ -553,7 +522,7 @@
         const seq = ++probeSeq;
         const apk = (release.assets || []).find((a) => /\.apk$/i.test(a.name)) || (release.assets || [])[0];
         if (!apk) {
-          document.getElementById("mirror-status").textContent = "待上传首个 APK 至 GitHub Release 后自动启用多源测速";
+          document.getElementById("mirror-status").textContent = "未取得安装包，暂时无法测速";
           return;
         }
         if (selectedSource === "auto") {
@@ -590,10 +559,10 @@
         currentRelease = release;
         const tag = release.tag_name || "v2.0.0";
         document.getElementById("header-version").textContent = tag;
-        document.getElementById("hero-version-meta").textContent = `最新版本 ${tag}`;
+        document.getElementById("hero-version-meta").textContent = `Android ${tag}`;
         document.getElementById("hero-detect-os").textContent = os === "android"
-          ? "已识别为 Android 设备（推荐下载 APK）"
-          : "已识别为 iOS / 电脑浏览器（推荐直接打开在线版）";
+          ? "当前设备可选 Android 版"
+          : "建议直接在浏览器中玩";
 
         const apk = (release.assets || []).find((a) => /\.apk$/i.test(a.name));
         document.querySelectorAll(".dl-card").forEach((card) => {
@@ -618,6 +587,9 @@
         const heroBtn = document.getElementById("hero-primary-btn");
         const heroLabel = document.getElementById("hero-primary-label");
 
+        const secondary = document.getElementById("hero-secondary");
+        secondary.href = os === "android" ? "../" : "#download";
+        secondary.textContent = os === "android" ? "打开网页版" : "Android 下载";
         if (apk) {
           const bestUrl = getAssetSourceUrl(apk, selectedSource);
           urlEl.href = bestUrl;
@@ -638,13 +610,18 @@
           } else {
             heroBtn.href = "../";
             heroBtn.removeAttribute("download");
-            heroLabel.textContent = "立即打开在线体验版";
+            heroLabel.textContent = "打开网页版";
           }
         } else {
-          verEl.textContent = `${tag} · 等待上传 APK`;
+          verEl.textContent = release === FALLBACK_RELEASES[0] ? "查看发布记录" : `${tag} · 暂无 APK`;
+          urlEl.textContent = "到 GitHub 查看安装包";
+          if (release === FALLBACK_RELEASES[0]) {
+            document.getElementById("header-version").textContent = "网页版";
+            document.getElementById("hero-version-meta").textContent = "";
+          }
           if (os !== "android") {
             heroBtn.href = "../";
-            heroLabel.textContent = "立即打开在线体验版";
+            heroLabel.textContent = "打开网页版";
           }
         }
       }
@@ -664,7 +641,7 @@
             .map((b) => `<li>${b.replace(/</g, "&lt;")}</li>`)
             .join("");
           return `
-            <article class="ink-box release-card">
+            <article class="release-card">
               <div class="release-head">
                 <div>
                   <span class="release-tag">${rel.tag_name}</span>
@@ -744,7 +721,7 @@
           const statusEl = document.getElementById("release-sync-status");
           statusEl.textContent = `当前版本 ${merged[0].tag_name}（${formatDate(merged[0].published_at)}）· 支持多源自动测速与手动切线`;
         } else {
-          document.getElementById("release-sync-status").textContent = "等待首个 GitHub Release 发布（在线网页版已可立即体验）";
+          document.getElementById("release-sync-status").textContent = "未能获取最新版本，下方显示内置记录。可到 GitHub 查看全部版本。";
           runMirrorProbe(FALLBACK_RELEASES[0]);
         }
       }

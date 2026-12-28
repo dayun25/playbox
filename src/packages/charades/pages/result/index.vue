@@ -3,28 +3,35 @@
     <!-- 左侧固定战绩汇总与操作区 -->
     <view class="res-left">
       <view class="score-hero">
-        <view class="badge-pill">{{ badge.title }}</view>
-        <text class="score-big tabular-nums">{{ correctCount }}</text>
-        <text class="score-meta">{{ deckTitle }} · 共 {{ totalCount }} 题 · 正确率 {{ accuracy }}%</text>
-        <text class="badge-desc">{{ badge.desc }}</text>
+        <view class="badge-banner">{{ badge.title }}</view>
+        <view class="score-line">
+          <text>答对</text>
+          <text class="score-big tabular-nums">{{ correctCount }}</text>
+          <text>题</text>
+        </view>
+        <view v-if="totalCount" class="score-meta">
+          <text>正确率 {{ accuracy }}%</text>
+          <text>最多连对 {{ longestRun }} 题</text>
+        </view>
+        <text v-else class="score-meta">本局没有判定记录</text>
       </view>
 
       <view class="actions-wrap">
         <view class="action-row">
-          <view class="ink-btn btn-hub" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
-          <view class="ink-btn btn-back" hover-class="ink-btn-hover" @tap="onBackHome">换词库</view>
-          <view class="ink-btn ink-btn-primary btn-again" hover-class="ink-btn-hover" @tap="onPlayAgain">
+          <view role="button" tabindex="0" class="ink-btn btn-hub" hover-class="ink-btn-hover" @tap="onBackHub">← 大厅</view>
+          <view role="button" tabindex="0" class="ink-btn btn-back" hover-class="ink-btn-hover" @tap="onBackHome">换词库</view>
+          <view role="button" tabindex="0" class="ink-btn ink-btn-yellow btn-again" hover-class="ink-btn-hover" @tap="onPlayAgain">
             再来一局
           </view>
         </view>
         <!-- #ifdef MP-WEIXIN -->
-        <button class="ink-btn ink-btn-yellow btn-share" hover-class="ink-btn-hover" open-type="share">
-          📣 晒战绩邀请好友来猜
+        <button class="ink-btn btn-share" hover-class="ink-btn-hover" open-type="share">
+          分享战绩给好友
         </button>
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
-        <view class="ink-btn ink-btn-yellow btn-share" hover-class="ink-btn-hover" @tap="onNativeShare">
-          📣 分享战绩给好友
+        <view role="button" tabindex="0" class="ink-btn btn-share" hover-class="ink-btn-hover" @tap="onNativeShare">
+          分享战绩给好友
         </view>
         <!-- #endif -->
       </view>
@@ -33,17 +40,17 @@
     <!-- 右侧可滚动 2 列词条纠错复盘墙 -->
     <view class="res-right">
       <view class="review-header">
-        <text class="review-title">本局词条复盘</text>
-        <text class="review-tip">点词条可纠错 ⇄</text>
+        <text class="review-title">{{ deckTitle }} · {{ totalCount }} 题</text>
+        <text v-if="records.length" class="review-tip">点词条改判</text>
       </view>
 
       <view v-if="records.length === 0" class="ink-box empty-records">
-        <text class="empty-text">本局还没有判定过词条，再来一局热热身吧！</text>
+        <text class="empty-text">点「再来一局」继续猜词。</text>
       </view>
 
       <scroll-view v-else class="review-scroll" scroll-y enhanced :show-scrollbar="false">
         <view class="review-grid">
-          <view
+          <view role="button" tabindex="0"
             v-for="(item, index) in records"
             :key="index"
             class="review-row"
@@ -84,6 +91,15 @@ const correctCount = computed(() => records.value.filter((r) => r.correct).lengt
 const accuracy = computed(() =>
   totalCount.value > 0 ? Math.round((correctCount.value / totalCount.value) * 100) : 0
 );
+const longestRun = computed(() => {
+  let run = 0;
+  let best = 0;
+  for (const record of records.value) {
+    run = record.correct ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+});
 const badge = computed(() => getScoreBadge(correctCount.value, totalCount.value));
 
 onLoad(() => {
@@ -162,48 +178,63 @@ onShareAppMessage(() => {
 
 .score-hero {
   flex: 1;
-  background-color: #FFD233;
-  border: 2px solid #1A1A2E;
-  border-radius: 18px;
-  box-shadow: 0 4px 0 #1A1A2E;
-  padding: clamp(10px, 3vh, 18px) 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  text-align: center;
+  justify-content: space-evenly;
+  padding: 10px 0 0;
+  border: 2px solid #1A1A2E;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 0 #1A1A2E;
+  background-color: #FFD233;
+  background-image: repeating-conic-gradient(from 5deg at 50% 55%, #FFE580 0deg 9deg, transparent 9deg 22.5deg);
 }
 
-.badge-pill {
-  background-color: #1A1A2E;
-  color: #FFD233;
-  font-size: 11px;
+.badge-banner {
+  margin: auto 0;
+  padding: 3px 18px;
+  transform: rotate(-4deg) skewX(-9deg);
+  background: #1A1A2E;
+  box-shadow: 4px 4px 0 #FF664C;
+  color: white;
+  font-size: clamp(16px, 5vh, 24px);
   font-weight: 900;
-  padding: 3px 12px;
-  border-radius: 999px;
-  margin-bottom: 6px;
+  letter-spacing: 2px;
+}
+
+.score-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 900;
+  margin: auto 0;
 }
 
 .score-big {
-  font-size: clamp(44px, 14vh, 66px);
-  font-weight: 900;
-  line-height: 1;
-  color: #1A1A2E;
+  font: 1000 clamp(68px, 28vh, 128px)/1 Arial, sans-serif;
+  letter-spacing: -0.05em;
+  padding-right: 0.05em;
+  transform: skewX(-8deg);
+  text-shadow: 3px 3px white, 6px 6px #FF664C;
 }
 
 .score-meta {
+  align-self: stretch;
+  display: flex;
+  justify-content: space-evenly;
+  background: #1A1A2E;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 0;
   margin-top: 8px;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #1A1A2E;
 }
 
-.badge-desc {
-  margin-top: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: rgba(26, 26, 46, 0.78);
-  line-height: 1.35;
+.score-meta text + text {
+  color: #FFDE59;
 }
 
 .actions-wrap {
@@ -252,18 +283,23 @@ onShareAppMessage(() => {
 
 .review-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 2px 98px 8px 2px;
   flex-shrink: 0;
 }
 
 .review-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 900;
 }
 
 .review-tip {
+  flex-shrink: 0;
   font-size: 11.5px;
   font-weight: 700;
   color: #5C5E74;
@@ -291,7 +327,7 @@ onShareAppMessage(() => {
 
 .review-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding-bottom: 10px;
 }
@@ -337,9 +373,7 @@ onShareAppMessage(() => {
   font-size: 13px;
   font-weight: 900;
   color: #1A1A2E;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .status-tag {
@@ -360,6 +394,16 @@ onShareAppMessage(() => {
   background-color: #FFD8B8;
   color: #9A3412;
 }
+
+@media (max-width: 720px) and (orientation: landscape) {
+  .review-grid {
+    grid-template-columns: 1fr;
+  }
+  .score-big {
+    font-size: 21vh;
+  }
+}
+
 /* #ifdef H5 */
 .review-header {
   padding-right: 2px;
@@ -378,13 +422,15 @@ onShareAppMessage(() => {
   }
 
   .score-hero {
-    padding: 20px 16px;
+    flex: none;
+    height: 232px;
   }
 
   .score-big {
-    font-size: 56px;
+    font-size: 108px;
   }
 
+  .btn-hub,
   .btn-back,
   .btn-again,
   .btn-share {
@@ -406,4 +452,18 @@ onShareAppMessage(() => {
   }
 }
 /* #endif */
+.res-left .btn-share { box-shadow: none; border: 1px solid #aaa797; background: transparent; color: var(--ink); }
+.review-tip { font-size: 13px; }
+.btn-share, .action-row .ink-btn { font-size: 14px; }
+@media (orientation: portrait) {
+  .result-shell { max-width: 540px; margin: auto; }
+  .review-row { min-height: 52px; }
+  .review-scroll { flex: none; }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  .score-big { font-size: 19vh; }
+  .badge-banner { font-size: 15px; }
+  .score-meta { padding: 5px 0; font-size: 12px; }
+  .action-row .ink-btn { font-size: 12px; }
+}
 </style>
