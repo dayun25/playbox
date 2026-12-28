@@ -337,11 +337,13 @@ assert.deepEqual(finalVote.notice.split('\n').slice(0, 3),
   [spyName + ' 出局', '得票明细', spyName + ' · 3 票']);
 assert.equal(finalVote.notice.match(/ · 0 票/g).length, 2);
 await party('reset', card(uc, 3));
-await party('start', { ...card(uc, 4), mode: 'informed', revealVotes: true });
+assert.match((await party('start', { ...card(uc, 4), mode: 'informed' })).error, /游戏模式/);
+await party('start', { ...card(uc, 4), mode: 'classic', revealVotes: true });
 const replay = await readAll();
 assert.ok(replay.every(p => p.revealVotes && !p.voteHistory.length));
 const civilians = replay.filter((p) => replay.filter((x) => x.word === p.word).length === 3);
-assert.ok(replay.every(p => p.mode === 'informed' && p.myRole === (civilians.includes(p) ? 'civilian' : 'spy')));
+assert.equal(civilians.length, 3);
+assert.ok(replay.every(p => p.mode === 'classic' && p.myRole === null));
 assert.ok(replay.every(p => p.players.every(s => s.spy === null && s.word === null)));
 for (let i = 0; i < 2; i++) {
   const active = replay.filter((p) => !civilians.slice(0, i).includes(p));
@@ -398,9 +400,10 @@ async function eliminate(active, victim, turn) {
   active.splice(active.indexOf(victim), 1);
   return result;
 }
-await party('start', { ...card(uc, 11), spyCount: 2, mode: 'informed' });
+await party('start', { ...card(uc, 11), spyCount: 2, mode: 'classic' });
 const six = await readAll();
-const agents = six.filter(p => p.myRole === 'spy');
+assert.ok(six.every(p => p.word && p.myRole === null));
+const agents = six.filter(p => six.filter(other => other.word === p.word).length === 2);
 assert.equal(agents.length, 2);
 assert.equal(agents[0].word, agents[1].word);
 assert.ok(six.every(p => p.spyCount === 2 && !p.spies && p.players.every(s => s.spy === null)));

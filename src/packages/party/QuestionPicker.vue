@@ -1,26 +1,26 @@
 <template>
   <view class="picker">
-    <view class="summary" @tap="toggle">
+    <view role="button" tabindex="0" class="summary" :aria-expanded="open" @tap="toggle">
       <text>{{ selected ? '第 ' + selected + ' 题' : '随机抽题' }}</text>
       <text>{{ open ? '收起 ↑' : '选择题号 ↓' }}</text>
     </view>
     <view v-if="open">
       <view class="ranges">
-        <view class="option" :class="{ active: !selected }" @tap="choose(0)">随机</view>
-        <view
+        <view role="button" tabindex="0" class="option" :class="{ active: !selected }" @tap="choose(0)">随机</view>
+        <view role="button" tabindex="0"
           v-for="(group, i) in questionGroups"
           :key="group.label"
           class="option"
-          :class="{ current: page === i }"
+          :aria-pressed="page === i" :class="{ current: page === i }"
           @tap="page = i"
         >{{ group.label }}</view>
       </view>
       <view class="numbers">
-        <view
+        <view role="button" tabindex="0"
           v-for="number in questionGroups[page].numbers"
           :key="number"
           class="option"
-          :class="{ active: selected === number }"
+          :aria-pressed="selected === number" :class="{ active: selected === number }"
           @tap="choose(number)"
         >{{ number }}</view>
       </view>
@@ -72,10 +72,10 @@ function choose(number: number) {
   background: #fff;
   border: 1.5px solid var(--ink);
   border-radius: 9px;
-  line-height: 40px;
+  line-height: 44px;
   font-size: 14px;
   text-align: center;
 }
 .current { background: #c7b4ff; }
-.active { background: #ffd644; }
+.active { background: #e6ddff; box-shadow: inset 0 0 0 1px var(--ink); }
 </style>

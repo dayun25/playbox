@@ -17,7 +17,7 @@ export interface Session {
   code: string;
   ticket: string;
 }
-export type GameMode = 'classic' | 'informed' | 'blank';
+export type GameMode = 'classic' | 'blank';
 export interface VoteRound {
   retired?: boolean;
   victimRole?: '卧底' | '平民' | null;
@@ -35,7 +35,6 @@ export interface Room extends Session {
   revealVotes?: boolean;
   voteHistory?: VoteRound[];
   mode?: GameMode;
-  myRole?: 'spy' | 'civilian' | null;
   etag: string;
   players: Seat[];
   me: string;

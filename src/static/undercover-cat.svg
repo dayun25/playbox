@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 180" fill="#1a1a2e">
+  <circle cx="104" cy="91" r="79" fill="#c7b4ff"/>
+  <g stroke="#1a1a2e" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 65q9 0 10-11 1 11 10 11-9 1-10 12-1-11-10-12Z" fill="#ffd233"/>
+    <path d="M162 17v14m-7-7h14M174 40h8m-4-4v8" fill="none"/>
+    <g transform="rotate(-8 102 100)">
+      <!-- A raised collar and two ears under the brim. -->
+      <path d="M61 138 32 111l30-5 89 3 22 11-24 20 10 18q-53 27-116-3Z" fill="#ffd233"/>
+      <path d="m52 84-4-43 38 21 39 2 33-19-4 45q18 50-51 54T52 84Z"/>
+      <path d="m55 52 18 13-16 6zm95 4-16 12 14 5Z" fill="#ff9ebb" stroke="none"/>
+      <path d="M62 65 78 22q3-8 14-4l15 6 15-4q9-1 11 9l8 42Z" fill="#353553"/>
+      <path d="m66 52 72 4 3 14-80-3Z" fill="#ffd233"/>
+      <path d="M30 66q3-7 72-3t70 12q0 7-72 4T30 66Z" fill="#353553"/>
+      <path d="M58 92q22-4 38 9-30 20-38-9Zm82 5q-21-6-36 6 27 20 36-6Z" fill="#fffbf0" stroke="none"/>
+      <g stroke="none"><ellipse cx="71" cy="98" rx="5" ry="8"/><ellipse cx="117" cy="101" rx="5" ry="8"/></g>
+      <path d="m96 112 7 1-4 4Z" stroke="#ff9ebb" stroke-width="2" fill="#ff9ebb"/>
+      <path d="m52 110-19-4m20 11-18 3m111-5 22-2m-23 8 18 5" fill="none"/>
+      <path d="m38 124 54 23-33 10m95-25-50 17 28 13" fill="none"/>
+    </g>
+    <!-- The concealed word card. -->
+    <g transform="rotate(12 110 147)">
+      <rect x="80" y="115" width="53" height="61" rx="7" fill="#fffbf0"/>
+      <path d="M97 136c0-13 22-13 20 0-1 7-11 6-11 14" fill="none" stroke-width="6"/>
+      <circle cx="106" cy="160" r="3.5" stroke="none"/>
+    </g>
+    <path d="M63 156c-4-15 19-26 27-15s-9 29-27 15Zm83 4c9-13-9-29-19-20s0 27 19 20Z"/>
+    <path d="m71 151 3-5m5 8 3-5m52 2 2 4m5-7 2 5" stroke="#777690" stroke-width="2"/>
+  </g>
+</svg>

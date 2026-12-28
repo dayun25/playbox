@@ -215,7 +215,7 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       const pool = players.map(p => p.id);
       const spies = Array.from({ length: count }, () => pool.splice(pick(pool.length), 1)[0]);
       const mode = req.mode === undefined ? 'classic' : req.mode;
-      check(mode === 'classic' || mode === 'informed' || mode === 'blank', '请选择有效的游戏模式');
+      check(mode === 'classic' || mode === 'blank', '请选择有效的游戏模式');
       const pair = dealPair(req),
         side = pick(2);
       writes.push(

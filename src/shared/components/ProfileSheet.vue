@@ -1,16 +1,16 @@
 <template>
-  <view class="wx-sheet-mask" @tap="emit('close')">
-    <view class="ink-box wx-sheet-card" @tap.stop>
+  <view class="wx-sheet-mask" :class="{ undercover }" @tap="emit('close')">
+    <view role="dialog" aria-modal="true" aria-labelledby="profile-title" class="ink-box wx-sheet-card" @tap.stop>
       <!-- #ifdef MP-WEIXIN -->
       <view class="wx-sheet-head">
-        <text class="wx-sheet-title">{{ heading || '获取微信头像和昵称' }}</text>
-        <view class="wx-sheet-close" @tap="emit('close')">✕</view>
+        <text id="profile-title" class="wx-sheet-title">{{ heading || '获取微信头像和昵称' }}</text>
+        <view role="button" tabindex="0" class="wx-sheet-close" aria-label="关闭名片" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc"> 计分板和谁是卧底共用本机名片。保存后用于下次入座。 </text>
 
       <view class="wx-sheet-row">
         <text class="wx-row-label">头像</text>
-        <button class="wx-choose-avatar-btn" open-type="chooseAvatar" @chooseavatar="onAuthChooseAvatar">
+        <button class="wx-choose-avatar-btn" aria-label="更换头像" open-type="chooseAvatar" @chooseavatar="onAuthChooseAvatar">
           <image v-if="authAvatar" class="wx-choose-avatar-img" :src="authAvatar" mode="aspectFill" />
           <text v-else class="wx-choose-avatar-tip">点击选用微信头像</text>
         </button>
@@ -20,7 +20,7 @@
         <text class="wx-row-label">昵称</text>
         <input
           v-model="authNickname"
-          class="wx-nick-input"
+          class="wx-nick-input" aria-label="昵称"
           type="nickname"
           placeholder="点此弹出微信昵称一键填入"
           :maxlength="NICKNAME_LIMIT"
@@ -31,8 +31,8 @@
       <!-- #endif -->
       <!-- #ifndef MP-WEIXIN -->
       <view class="wx-sheet-head">
-        <text class="wx-sheet-title">{{ heading || '设置我的玩家名片' }}</text>
-        <view class="wx-sheet-close" @tap="emit('close')">✕</view>
+        <text id="profile-title" class="wx-sheet-title">{{ heading || '设置我的玩家名片' }}</text>
+        <view role="button" tabindex="0" class="wx-sheet-close" aria-label="关闭名片" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc">
         {{ inviteCode ? '即将加入房间 ' + inviteCode + '，其他玩家会看到你的昵称和头像。' : '计分板和谁是卧底共用本机名片。点击头像可换图，保存后用于下次入座。' }}
@@ -40,7 +40,7 @@
 
       <view class="wx-sheet-row">
         <text class="wx-row-label">头像</text>
-        <view class="wx-choose-avatar-btn" @tap="onCycleAuthAvatar">
+        <view role="button" tabindex="0" class="wx-choose-avatar-btn" aria-label="更换头像" @tap="onCycleAuthAvatar">
           <image v-if="authAvatar" class="wx-choose-avatar-img" :src="authAvatar" mode="aspectFill" />
           <text v-else class="wx-choose-avatar-tip">点此换一个萌趣头像</text>
         </view>
@@ -50,28 +50,28 @@
         <text class="wx-row-label">昵称</text>
         <input
           v-model="authNickname"
-          class="wx-nick-input"
+          class="wx-nick-input" aria-label="昵称"
           type="text"
           placeholder="输入昵称，最多 8 字"
           :maxlength="NICKNAME_LIMIT"
           @blur="onAuthNicknameBlur"
           @confirm="onAuthNicknameBlur"
         />
-        <view class="wx-reroll-chip" hover-class="ink-btn-hover" @tap="onRerollAuthProfile">
-          🎲 随机
+        <view role="button" tabindex="0" class="wx-reroll-chip" hover-class="ink-btn-hover" @tap="onRerollAuthProfile">
+          {{ undercover ? '随机' : '🎲 随机' }}
         </view>
       </view>
       <!-- #endif -->
 
       <view class="wx-sheet-actions">
-        <view
+        <view role="button" tabindex="0"
           class="ink-btn wx-btn-skip"
           hover-class="ink-btn-hover"
           @tap="emit(starting ? 'skip' : 'close')"
         >
           {{ !starting ? '取消' : '跳过直接开局' }}
         </view>
-        <view
+        <view role="button" tabindex="0"
           class="ink-btn ink-btn-primary wx-btn-ok"
           hover-class="ink-btn-hover"
           @tap="onConfirmWechatAuth"
@@ -91,7 +91,7 @@ import { triggerVibrate } from '@/shared/utils/audio';
 import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
 
-const props = defineProps<{ starting?: boolean; inviteCode?: string; welcome?: boolean }>();
+const props = defineProps<{ starting?: boolean; inviteCode?: string; welcome?: boolean; undercover?: boolean }>();
 const heading = computed(() => props.inviteCode ? '进房前确认昵称' : props.welcome ? '先取个昵称吧' : '');
 writeStorage('playbox_profile_prompted_v1', true);
 const emit = defineEmits<{ (event: 'close' | 'skip' | 'saved'): void }>();
@@ -264,7 +264,7 @@ function onRerollAuthProfile() {
   border-radius: 999px;
   border: 1.5px solid #1a1a2e;
   background-color: #ffd233;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
   color: #1a1a2e;
   flex-shrink: 0;
@@ -287,4 +287,9 @@ function onRerollAuthProfile() {
   height: 44px;
   font-size: 14.5px;
 }
+.undercover .wx-btn-ok { color: var(--ink); background: var(--accent-yellow); }
+.undercover .wx-sheet-row { border: 0; border-radius: 10px; }
+.undercover .wx-sheet-close { width: 40px; height: 40px; }
+.undercover .wx-sheet-desc { font-size: 14px; }
+.undercover .wx-nick-input { font-size: 16px; }
 </style>

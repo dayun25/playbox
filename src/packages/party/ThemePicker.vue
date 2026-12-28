@@ -1,14 +1,14 @@
 <template>
-  <view class="themes">
-    <view class="choice mix" :class="{ chosen: !selected }" @tap="emit('pick', '')">
-      🎲 随机混合 · 全部主题 <text v-if="!selected">✓</text>
+  <view class="themes" :class="{ undercover }">
+    <view role="button" tabindex="0" class="choice mix" :class="{ chosen: !selected }" @tap="emit('pick', '')">
+      {{ undercover ? '全部主题随机抽题' : '🎲 随机混合 · 全部主题' }} <text v-if="!selected">✓</text>
     </view>
-    <view
+    <view role="button" tabindex="0"
       v-for="(item, i) in items"
       :key="item"
       class="choice"
       :class="{ chosen: selected === item }"
-      :style="{ backgroundColor: colors[i] }"
+      :style="{ backgroundColor: undercover ? '' : colors[i] }"
       @tap="emit('pick', item)"
     >
       {{ item }} <text v-if="selected === item">✓</text>
@@ -16,7 +16,7 @@
   </view>
 </template>
 <script setup lang="ts">
-defineProps<{ items: readonly string[]; selected: string }>();
+defineProps<{ undercover?: boolean; items: readonly string[]; selected: string }>();
 const emit = defineEmits<{ (event: 'pick', value: string): void }>();
 const colors = ['#ffd644', '#7cc4ff', '#c7b4ff', '#8ae5c1'];
 </script>
@@ -42,5 +42,16 @@ const colors = ['#ffd644', '#7cc4ff', '#c7b4ff', '#8ae5c1'];
 .chosen {
   box-shadow: 3px 3px 0 var(--ink);
   transform: translate(-1px, -1px);
+}
+.undercover .choice {
+  background: white;
+  border: 1px solid #898899;
+}
+.undercover .chosen {
+  background: #e6ddff;
+  border: 2px solid var(--ink);
+  box-shadow: none;
+  transform: none;
+  padding-block: 11px;
 }
 </style>
