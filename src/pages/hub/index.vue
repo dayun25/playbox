@@ -21,6 +21,11 @@
             振动 <text :class="{ enabled: appStore.vibrateEnabled }">{{ appStore.vibrateEnabled ? '开' : '关' }}</text>
           </view>
         </view>
+        <!-- #ifdef H5 -->
+        <view v-if="isWebBrowser" role="button" tabindex="0" class="shortcut-btn" @tap="onTriggerPwaInstall">
+          <text>添加到桌面</text>
+        </view>
+        <!-- #endif -->
         <button role="button" tabindex="0" class="feedback-btn" hover-class="ink-btn-hover" @tap="showFeedback = true">问题反馈</button>
         <!-- #ifdef MP-WEIXIN -->
         <view role="button" tabindex="0"
@@ -86,23 +91,6 @@
       <text class="shortcut-float-x">✕</text>
     </view>
 
-    <!-- 网页版底部固定操作区（始终保留在下方：创建桌面快捷方式 + Android 安装包下载） -->
-    <view v-if="isWebBrowser" class="web-footer">
-      <view role="button" tabindex="0"
-        class="ink-btn shortcut-btn"
-        hover-class="ink-btn-hover"
-        @tap="onTriggerPwaInstall"
-      >
-        添加到桌面
-      </view>
-      <view role="button" tabindex="0"
-        class="ink-btn apk-footer-btn"
-        hover-class="ink-btn-hover"
-        @tap="onOpenDownloadPage"
-      >
-        下载 Android 版
-      </view>
-    </view>
     <!-- #endif -->
 
     <!-- 跨网云同步配置弹窗（支持 uniCloud 支付宝云免费版、微信云开发 & Supabase/MemFire） -->
@@ -457,14 +445,6 @@ function onResumeLatest() {
   uni.navigateTo({
     url: `/packages/scoreboard/pages/board/index?id=${encodeURIComponent(latestSession.value.id)}`
   });
-}
-
-function onOpenDownloadPage() {
-  // #ifdef H5
-  if (typeof window !== 'undefined') {
-    window.location.href = './download/';
-  }
-  // #endif
 }
 
 async function onTriggerPwaInstall() {
@@ -855,12 +835,29 @@ onShareAppMessage(() => ({
   flex-wrap: wrap;
 }
 
-.web-footer {
-  flex-shrink: 0;
-  padding-top: 8px;
+.shortcut-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+  margin-right: 6px;
+}
+.shortcut-btn text {
+  padding: 0 9px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: #ffedac;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 28px;
+  white-space: nowrap;
+}
+@media (max-width: 355px) {
+  .header-right { gap: 6px; }
+  .header-icons { gap: 8px; }
+  .icon-toggle, .hub-header .feedback-btn { font-size: 13px; }
+  .shortcut-btn { margin-right: 2px; }
+  .shortcut-btn text { padding: 0 6px; }
 }
 
 .shortcut-float-tip {
@@ -892,20 +889,11 @@ onShareAppMessage(() => ({
   flex-shrink: 0;
 }
 
-.web-footer .ink-btn {
-  flex: 1;
-  height: 44px;
-  font-size: 14px;
-  box-shadow: none;
-  background: transparent;
-  border: 1px solid #bbb5a4;
-}
 /* #endif */
 @media (max-height: 650px) {
   .hub-page { gap: 6px; padding-bottom: calc(var(--sa-bottom) + 10px); }
   .tool-list { gap: 12px; }
   .tool-art { height: 92px; }
   .tool-go { margin-top: 4px; }
-  .web-footer { padding-top: 4px; }
 }
 </style>
