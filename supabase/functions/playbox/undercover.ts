@@ -171,7 +171,7 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
       check(target, '该玩家已投票或不在场，请刷新');
       // Lock the seat so a reconnect racing the confirmation is seen before retirement.
       const [offline] = await q(
-        "select id from playbox_private.seats where room=$1 and id=$2 and last_seen < now()-interval '90 seconds' for update",
+        "select id from playbox_private.seats where room=$1 and id=$2 and last_seen < now()-interval '60 seconds' for update",
         code, target.id,
       );
       check(offline, '玩家已恢复连接，请刷新');

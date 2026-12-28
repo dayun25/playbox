@@ -438,7 +438,32 @@ for (let i = 0; i < 3; i++) {
 await party('reset', card(uc, 19));
 await party('kick', { ...card(uc, 20), target: round[1].me });
 assert.ok((await party('read', card(round[1]))).error);
-assert.ok((await party('close', card(uc, 20))).left);
+// A missing heartbeat alone must never eliminate a player.
+const deal = await party('start', card(uc, 20));
+const target = round[2].me;
+const retire = { ...card(uc, deal.turn), target };
+async function ageHeartbeat(seconds) {
+  await db.exec('reset role');
+  await db.query("update playbox_private.seats set last_seen=now()-make_interval(secs=>$1) where id=$2",
+    [seconds, target]);
+  await db.exec('set role anon');
+}
+await ageHeartbeat(55);
+const away = await party('read', card(uc));
+assert.equal(away.presence[target], 'away');
+assert.match((await party('retire', retire)).error, /恢复连接/);
+await ageHeartbeat(61);
+const offline = await party('read', { ...card(uc), etag: away.etag });
+assert.equal(offline.presence[target], 'offline');
+assert.equal(offline.turn, deal.turn);
+assert.ok(offline.players.find(p => p.id === target).alive);
+await party('read', card(round[2]));
+assert.match((await party('retire', retire)).error, /恢复连接/);
+await ageHeartbeat(61);
+const retired = await party('retire', retire);
+assert.equal(retired.players.find(p => p.id === target).alive, false);
+assert.equal(retired.voteHistory.at(-1).retired, true);
+assert.ok((await party('close', card(uc, retired.turn))).left);
 await db.exec('reset role');
 const hints = (await db.query('select * from realtime.notifications where topic=$1',['party_'+uc.signal])).rows;
 assert.ok(hints.length > 15);

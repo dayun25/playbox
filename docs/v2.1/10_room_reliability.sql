@@ -113,7 +113,7 @@ begin
     end if;
     return '{"error":"座位已失效"}';
   end if;
-  select coalesce(jsonb_object_agg(id::text,case when last_seen < now()-interval '90 seconds'
+  select coalesce(jsonb_object_agg(id::text,case when last_seen < now()-interval '60 seconds'
     then 'offline' else 'away' end),'{}'::jsonb) into presence
     from playbox_private.seats where room=c and alive and last_seen < now()-interval '45 seconds';
   snapshot_tag:=md5(snapshot_tag||':'||revision::text||':'||presence::text);

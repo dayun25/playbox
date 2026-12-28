@@ -133,7 +133,7 @@ async function party(n) {
   assert.equal(away.presence[victim.me], 'away');
   assert.ok((await call('party', 'retire', retire, true)).error);
   const expire = () =>
-    db`update playbox_private.seats set last_seen=now()-interval '100 seconds' where id=${victim.me}`;
+    db`update playbox_private.seats set last_seen=now()-interval '61 seconds' where id=${victim.me}`;
   await expire();
   const gone = await read('read', { ...card(host), etag: away.etag });
   assert.equal(gone.presence[victim.me], 'offline');

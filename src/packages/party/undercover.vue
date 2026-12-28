@@ -146,7 +146,7 @@
         </view>
         <view v-if="room.phase === 'playing' && !stale && self.host && absent.length" class="absent">
           <view v-for="player in absent" :key="player.id" class="line">
-            <view class="grow">未投且离线超过 90 秒 · {{ player.name }}</view>
+            <view class="grow">未投票且超过 60 秒未连接 · {{ player.name }}</view>
             <view role="button" tabindex="0" class="link" :class="{ busy: pending === 'retire' && actionTarget === player.id }" @tap="confirmAction('retire', player)">移出本局</view>
           </view>
         </view>
