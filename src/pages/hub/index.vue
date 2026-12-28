@@ -13,14 +13,6 @@
         </view>
       </view>
       <view class="header-right">
-        <view class="header-icons">
-          <view role="button" tabindex="0" class="icon-toggle" :aria-pressed="appStore.soundEnabled" @tap="onToggleSound">
-            声音 <text :class="{ enabled: appStore.soundEnabled }">{{ appStore.soundEnabled ? '开' : '关' }}</text>
-          </view>
-          <view role="button" tabindex="0" class="icon-toggle" :aria-pressed="appStore.vibrateEnabled" @tap="onToggleVibrate">
-            振动 <text :class="{ enabled: appStore.vibrateEnabled }">{{ appStore.vibrateEnabled ? '开' : '关' }}</text>
-          </view>
-        </view>
         <!-- #ifdef H5 -->
         <view v-if="isWebBrowser" role="button" tabindex="0" class="shortcut-btn" @tap="onTriggerPwaInstall">
           <text>添加到桌面</text>
@@ -224,7 +216,7 @@ import { IS_CHARADES_ONLY_RELEASE, TOOL_REGISTRY } from '@/config/tools';
 import ProfileSheet from '@/shared/components/ProfileSheet.vue';
 import FeedbackSheet from '@/shared/components/FeedbackSheet.vue';
 import { useAppStore } from '@/shared/stores/app';
-import { playSound, triggerVibrate } from '@/shared/utils/audio';
+import { triggerVibrate } from '@/shared/utils/audio';
 import {
   isH5Browser,
   isIOSBrowser,
@@ -468,20 +460,6 @@ async function onTriggerPwaInstall() {
   showNonBlockingShortcutTip(compactTip);
 }
 
-function onToggleSound() {
-  const next = !appStore.soundEnabled;
-  appStore.setSoundEnabled(next);
-  if (next) playSound('countdown', true);
-  uni.showToast({ title: next ? '音效已开启' : '音效已关闭', icon: 'none', duration: 900 });
-}
-
-function onToggleVibrate() {
-  const next = !appStore.vibrateEnabled;
-  appStore.setVibrateEnabled(next);
-  triggerVibrate('tap', next);
-  uni.showToast({ title: next ? '震动已开启' : '震动已关闭', icon: 'none', duration: 900 });
-}
-
 function openCloudModal() {
   const cfg = getCloudSyncConfig();
   cloudForm.provider = cfg.provider;
@@ -554,11 +532,12 @@ onShareAppMessage(() => ({
 }
 
 .hub-header { flex: none; }
-.brand-wrap, .header-right, .header-icons, .profile-pill, .icon-toggle {
+.brand-wrap, .header-right, .profile-pill {
   display: flex;
   align-items: center;
 }
-.brand-wrap, .header-right { justify-content: space-between; gap: 8px; }
+.brand-wrap { justify-content: space-between; gap: 8px; }
+.header-right { justify-content: flex-end; gap: 14px; flex-wrap: wrap; }
 .brand-name {
   font-size: clamp(22px, 6.8vw, 30px);
   line-height: 1.25;
@@ -571,8 +550,7 @@ onShareAppMessage(() => ({
 .profile-pill image { width: 34px; height: 34px; flex: none; border-radius: 50%; }
 .profile-pill text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { width: 8px; height: 8px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); flex: none; margin-right: 4px; }
-.header-icons { gap: 18px; }
-.icon-toggle, .hub-header .feedback-btn {
+.hub-header .feedback-btn {
   margin: 0;
   min-height: 44px;
   font-size: 14px;
@@ -583,8 +561,6 @@ onShareAppMessage(() => ({
   color: var(--ink-muted);
 }
 .hub-header .feedback-btn::after { border: 0; }
-.icon-toggle text { margin-left: 6px; line-height: 22px; background: #e6e3da; padding: 0 7px; border-radius: 6px; }
-.icon-toggle .enabled { color: #075439; background: #a1efd2; }
 .hub-scroll { flex: 1; height: 0; min-height: 0; overflow: hidden; }
 .hub-scroll-inner { display: flex; flex-direction: column; gap: 16px; padding: 2px 0 8px; }
 .cloud-pill {
@@ -696,7 +672,6 @@ onShareAppMessage(() => ({
   .tool-go { margin-top: 8px; }
 }
 @media (max-width: 355px) {
-  .header-icons { gap: 10px; }
   .brand-name { font-size: 21px; }
 }
 .modal-mask {
@@ -831,16 +806,10 @@ onShareAppMessage(() => ({
   padding-top: calc(env(safe-area-inset-top) + 16px);
 }
 
-.header-right {
-  flex-wrap: wrap;
-}
-
 .shortcut-btn {
   display: flex;
   align-items: center;
   min-height: 44px;
-  margin-left: auto;
-  margin-right: 6px;
 }
 .shortcut-btn text {
   padding: 0 9px;
@@ -853,10 +822,8 @@ onShareAppMessage(() => ({
   white-space: nowrap;
 }
 @media (max-width: 355px) {
-  .header-right { gap: 6px; }
-  .header-icons { gap: 8px; }
-  .icon-toggle, .hub-header .feedback-btn { font-size: 13px; }
-  .shortcut-btn { margin-right: 2px; }
+  .header-right { gap: 10px; }
+  .hub-header .feedback-btn { font-size: 13px; }
   .shortcut-btn text { padding: 0 6px; }
 }
 
