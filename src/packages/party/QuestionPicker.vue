@@ -30,9 +30,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { questionGroups } from './topics';
+import { buildQuestionGroups } from './topics';
 
-const props = defineProps<{ selected: number }>();
+const props = defineProps<{ selected: number; count: number }>();
+const questionGroups = buildQuestionGroups(props.count);
 const emit = defineEmits<{ (event: 'pick', value: number): void }>();
 const open = ref(false);
 const page = ref(0);

@@ -6,6 +6,7 @@ const run = (name) => db.exec(readFileSync('docs/' + name + '.sql', 'utf8'));
 const stage = (name) => run('v2.1/' + name);
 const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 import { createHandler } from '../supabase/functions/playbox/handler.ts';
+import { questionCounts } from '../src/packages/party/topics.ts';
 import { PRESET_AVATARS } from '../src/shared/utils/avatars.ts';
 const handler = createHandler(
   (work) =>
@@ -275,8 +276,9 @@ for (const spyCount of [0, 2, -1, 1.2, '1'])
   assert.match((await party('start', { ...card(uc), spyCount })).error, /卧底/);
 assert.ok((await party('start', { ...card(uc), mode: 'bogus' })).error);
 assert.ok((await party('start', { ...card(uc), theme: '未知' })).error);
-assert.ok((await party('start', { ...card(uc), theme: '生活百货', question: 101 })).error);
-assert.equal((await party('start', { ...card(uc), theme: '生活百货', question: 100 })).phase, 'playing');
+const lastHousehold = questionCounts['生活百货'];
+assert.ok((await party('start', { ...card(uc), theme: '生活百货', question: lastHousehold + 1 })).error);
+assert.equal((await party('start', { ...card(uc), theme: '生活百货', question: lastHousehold })).phase, 'playing');
 const readAll = async () => Promise.all(roster.map((p) => party('read', card(p))));
 const round = await readAll();
 const cached = { ...card(uc), rosterTag: round[0].rosterTag, baseTurn: round[0].turn };

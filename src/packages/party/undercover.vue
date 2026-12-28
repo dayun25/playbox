@@ -231,9 +231,9 @@
             </view>
             <view class="hint">{{ revealVotes ? '每轮结束后，所有人都能看到出局者身份和谁投了谁。' : '只公布出局者和票数，终局揭晓身份。' }}</view>
           </block>
-          <view class="label">选题<text class="setting-note">每个主题 {{ questionsPerTheme }} 组</text></view>
+          <view class="label">选题<text class="setting-note">共 {{ theme ? questionCounts[theme] : totalQuestions }} 组</text></view>
           <ThemePicker undercover :items="themes" :selected="theme" @pick="selectTheme" />
-          <QuestionPicker v-if="theme" :key="theme" :selected="question" @pick="question = $event" />
+          <QuestionPicker v-if="theme" :key="theme" :count="questionCounts[theme]" :selected="question" @pick="question = $event" />
         </view>
         <view v-if="self.host" class="deal">
           <view role="button" tabindex="0"
@@ -317,7 +317,7 @@ import ProfileSheet from '@/shared/components/ProfileSheet.vue';
 import { useAppStore } from '@/shared/stores/app';
 import { partyAvatar, avatarSource } from '@/shared/utils/avatars';
 import { NICKNAME_LIMIT } from '@/shared/utils/nickname';
-import { themes, questionsPerTheme } from './topics';
+import { themes, questionCounts, totalQuestions } from './topics';
 import ThemePicker from './ThemePicker.vue';
 import QuestionPicker from './QuestionPicker.vue';
 import { pollDelay } from '@/shared/utils/rpc';

@@ -40,7 +40,7 @@
 | 谁是卧底 | [联机大厅与房间](../src/packages/party/undercover.vue)、[选题范围](../src/packages/party/topics.ts)、[云端词库](../supabase/functions/playbox/decks.ts)、[发牌与投票](../supabase/functions/playbox/undercover.ts)。4～12 人，六位房间码。可建房、加入或恢复保留的座位。修改词库后需单独部署云函数。 |
 | 请求、权限和日志 | [前端请求](../src/shared/utils/rpc.ts)、[云函数入口](../supabase/functions/playbox/index.ts)、[校验与限流](../supabase/functions/playbox/handler.ts)、[计分写入](../supabase/functions/playbox/score.ts)、[分段计时](../supabase/functions/playbox/timing.ts)。 |
 
-**题库约定。** 卧底四个主题各 100 组，每组两词等字数，800 个词不重复。房主发牌前选模式和主题，可随机抽题或指定第 1～100 题。海龟汤四个主题各 100 题，每个主题 40 道轻松、35 道进阶、25 道烧脑。60 道悬疑惊悚题计入烧脑题，可单选或排除。相关断言见 [题库测试](../tests/party.test.ts)。
+**题库约定。** 卧底各主题题量可不同，每组两词等字数，全库用词不重复。新增题目时在对应主题末尾追加，并同步更新 topics.ts 的 questionCounts。房主可随机抽题或按主题指定题号。海龟汤四个主题各 100 题，每个主题 40 道轻松、35 道进阶、25 道烧脑。60 道悬疑惊悚题计入烧脑题，可单选或排除。相关断言见 [题库测试](../tests/party.test.ts)。
 
 建房、加入、投票、记分等写操作用 `/functions/v1/playbox?forceFunctionRegion=ap-southeast-2`。此前手机旧页面未携带区域参数，一次记分在美国西部执行，服务端耗时 4.15 秒。重新打开网页后，指定悉尼的建房约 202 毫秒、抽样记分约 28 毫秒。以上为历史服务端样本，手机总耗时还包括网络和渲染。遇到旧页面先重新打开正式网址，保留站点数据。
 

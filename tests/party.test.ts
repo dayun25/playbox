@@ -1,4 +1,4 @@
-import { themes, questionsPerTheme, questionGroups } from '@/packages/party/topics';
+import { themes, questionCounts, buildQuestionGroups, totalQuestions } from '@/packages/party/topics';
 import { personalResult, voteResult } from '@/packages/party/voteResult';
 import { eliminatedLabel, isOlderSnapshot, mergeRoomUpdate, roomCheckInterval, roomVibration, type Room } from '@/packages/party/room';
 import { decks } from '../supabase/functions/playbox/decks';
@@ -168,17 +168,19 @@ describe('聚会工具', () => {
 });
 
 describe('谁是卧底题库', () => {
-  it('选题分段连续覆盖 1～100 题，0 单独用于随机抽题', () => {
-    expect(questionGroups.flatMap((group) => group.numbers)).toEqual(
-      Array.from({ length: questionsPerTheme }, (_, i) => i + 1),
-    );
+  it('各主题选题分段连续覆盖服务端题号，0 单独用于随机抽题', () => {
+    expect([...decks.keys()]).toEqual(themes);
+    for (const [theme, deck] of decks) {
+      expect(deck.length).toBeGreaterThan(0);
+      const groups = buildQuestionGroups(questionCounts[theme]);
+      expect(groups.flatMap(group => group.numbers)).toEqual(deck.map((_, i) => i + 1));
+    }
   });
 
-  it('四个主题各有 100 组，题号范围与客户端一致', () => {
-    expect([...decks.keys()]).toEqual(themes);
-    expect(themes).toHaveLength(4);
-    expect(questionsPerTheme).toBe(100);
-    for (const deck of decks.values()) expect(deck).toHaveLength(questionsPerTheme);
+  it('美食饮品保留两组甜品题', () => {
+    const food = decks.get('美食饮品');
+    expect(food).toContainEqual(['双皮奶', '姜撞奶']);
+    expect(food).toContainEqual(['果冻', '软糖']);
   });
 
   it('每组恰好两个词，全部主题无重复用词', () => {
@@ -194,6 +196,6 @@ describe('谁是卧底题库', () => {
         }
       }
     }
-    expect(seen.size).toBe(800);
+    expect(seen.size).toBe(totalQuestions * 2);
   });
 });
