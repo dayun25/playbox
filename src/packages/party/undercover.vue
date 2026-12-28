@@ -21,7 +21,7 @@
       <view class="intro line">
         <view class="grow">
           <view class="intro-title">谁拿到了<view class="underline">不同的词？</view></view>
-          <view class="hint">每人一部手机</view>
+          <view class="hint">{{ isH5Browser() ? '懂你意思' : '每人一部手机' }}</view>
         </view>
         <image class="detective" src="/static/undercover-cat.svg" mode="aspectFit" aria-hidden="true" />
       </view>
@@ -325,7 +325,7 @@ import { subscribeSignal } from '@/shared/utils/roomSignal';
 import { getMemfireConfig } from '@/shared/utils/memfireConfig';
 import { roomStorageKey } from '@/shared/utils/cloudConfig';
 import { ref, computed, watch, onMounted } from 'vue';
-import { shareTextNative } from '@/shared/utils/platform';
+import { isH5Browser, shareTextNative } from '@/shared/utils/platform';
 import { onLoad, onShow, onHide, onUnload, onBackPress } from '@dcloudio/uni-app';
 import { readStorage, writeStorage, removeStorage } from '@/shared/utils/storage';
 import { triggerVibrate } from '@/shared/utils/audio';
