@@ -12,6 +12,7 @@ import {
 } from './db.ts';
 import { score } from './score.ts';
 import { undercover } from './undercover.ts';
+import { submitFeedback } from './feedback.ts';
 
 const cors = {
   'access-control-allow-origin': '*',
@@ -21,6 +22,7 @@ const cors = {
   'cache-control': 'no-store',
 };
 const actions = {
+  feedback: ['submit'],
   score: ['ping', 'create', 'join', 'push', 'meta', 'profile', 'leave', 'archive', 'reopen'],
   party: ['create', 'join', 'profile', 'start', 'vote', 'reset', 'kick', 'retire', 'leave', 'close'],
 };
@@ -42,11 +44,12 @@ async function decode(request: Request) {
   }
   const body: unknown = JSON.parse(new TextDecoder().decode(chunks.subarray(0, length)));
   check(object(body) && object(body.req), '请求格式不正确');
-  check(body.service === 'score' || body.service === 'party', '服务类型无效');
+  check(body.service === 'score' || body.service === 'party' || body.service === 'feedback', '服务类型无效');
   check(
     typeof body.req.action === 'string' && actions[body.service].includes(body.req.action),
     '未知操作',
   );
+  if (body.service === 'feedback') check(length <= 8192, '反馈内容过长');
   if (body.service === 'party') {
     const avatar = body.req.avatar;
     const extra = (body.req.action === 'create' || body.req.action === 'join') &&
@@ -125,7 +128,7 @@ async function admit(
   return cfg;
 }
 
-export function createHandler(transaction: Transaction, keys: string[], sampleRate = 0.1) {
+export function createHandler(transaction: Transaction, keys: string[], sampleRate = 0.1, githubToken = '') {
   let first = true;
   return async (request: Request) => {
     const start = performance.now();
@@ -140,6 +143,14 @@ export function createHandler(transaction: Transaction, keys: string[], sampleRa
       return json({ error: e instanceof Rejected ? e.message : '请求格式无效' }, 400);
     }
     const { service, op, req } = input;
+    if (service === 'feedback') {
+      try {
+        const result = await submitFeedback(transaction, req, request.headers, githubToken);
+        return json(result.body, result.status);
+      } catch {
+        return json({ error: '反馈服务暂时不可用，请稍后重试' }, 503);
+      }
+    }
     const timing = measure(start, service, op, first, sampleRate);
     first = false;
     try {

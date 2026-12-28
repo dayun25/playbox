@@ -1,5 +1,15 @@
 # playbox 云函数部署
 
+## 应用内问题反馈
+
+用户从首页右上角「问题反馈」填写标题和描述，无需 GitHub 账号。点击「公开提交」后，云函数以令牌所属账号在 [dayun25/playbox 的公开 Issues](https://github.com/dayun25/playbox/issues) 创建带 `[问题反馈]` 前缀的问题。成功后应用显示编号，并可复制链接。请勿在反馈中填写隐私信息。
+
+1. [创建 GitHub 细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只选择 `dayun25/playbox`，将 [Issues 权限设为读写](https://docs.github.com/en/rest/issues/issues#create-an-issue)。建议设置有效期并在到期前轮换。
+2. 在客户端实际连接的 Supabase 项目中，将令牌保存为 [Edge Function Secret](https://supabase.com/docs/guides/functions/secrets) `PLAYBOX_GITHUB_ISSUE_TOKEN`。不要写入源码或 `VITE_*`。各项目独立配置，缺少令牌时只停用反馈。
+3. 按下文重新部署 `playbox` 函数，再发布前端。已有当前版联机服务的项目无需为反馈执行 SQL。单独运行 `node --experimental-strip-types scripts/check-feedback.mjs` 可用临时数据库和模拟 GitHub 接口验收，不会发布真实 Issue。
+
+反馈只把标题和描述发到 GitHub。限流复用 `playbox_private.rate_limits`，每个来源每 60 秒最多尝试 1 次，每个项目每小时最多尝试 20 次。优先使用已配置的可信 `source_header`，否则使用客户端设备标识。后者可被重置，全局上限始终生效。请求超时不会自动重发，可先查看问题列表。
+
 ## 从 10 升级到 11
 
 已安装 10 的项目只需执行 [11_room_disclosure.sql](11_room_disclosure.sql) 并更新网页，云函数无需更改。请在新一局开始前完成切换，旧页面重新加载后采用统一显示规则。

@@ -23,4 +23,5 @@ const transaction: Transaction = (work) =>
 const published: Record<string, string> = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}');
 const keys = [...Object.values(published), Deno.env.get('SUPABASE_ANON_KEY') || ''];
 const sample = Number(Deno.env.get('PLAYBOX_PERF_SAMPLE_RATE') ?? '0.1');
-Deno.serve(createHandler(transaction, keys, sample >= 0 && sample <= 1 ? sample : 0.1));
+const githubToken = Deno.env.get('PLAYBOX_GITHUB_ISSUE_TOKEN')?.trim() || '';
+Deno.serve(createHandler(transaction, keys, sample >= 0 && sample <= 1 ? sample : 0.1, githubToken));

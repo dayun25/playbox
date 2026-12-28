@@ -3,6 +3,7 @@ import { readStorage, writeStorage } from './storage';
 const key = 'playbox_diagnostics_v1';
 const perfKey = 'playbox_timing_v1';
 const actionNames = {
+  submit: '提交',
   ping: '连接测试',
   create: '建房',
   join: '加入',
@@ -18,7 +19,7 @@ const actionNames = {
 };
 interface TimingEntry {
   at: number;
-  service: 'score' | 'party';
+  service: 'score' | 'party' | 'feedback';
   action: keyof typeof actionNames;
   status: number;
   total: number;
@@ -68,7 +69,8 @@ export function recordTiming(
   writeStorage(perfKey, [entry, ...recentTimings().slice(0, 19)]);
 }
 type Fault = 'network' | 'server' | 'configuration' | 'limited' | 'rejected' | 'storage';
-type Service = 'score' | 'party' | 'local' | 'unicloud';
+type Service = TimingEntry['service'] | 'local' | 'unicloud';
+const names = { score: '计分板', party: '卧底', feedback: '问题反馈', local: '本地', unicloud: '支付宝云' };
 interface Entry {
   at: number;
   service: Service;
@@ -94,7 +96,6 @@ type Probe = () => Promise<{ ok: boolean; message: string }>;
 
 export function showDiagnostics(probe?: Probe) {
   if (!import.meta.env.DEV) return;
-  const names = { score: '计分板', party: '卧底', local: '本地', unicloud: '支付宝云' };
   const labels = {
     network: '网络中断',
     server: '服务异常',
@@ -131,7 +132,7 @@ export function showDiagnostics(probe?: Probe) {
 
 function showTimings(probe?: Probe) {
   const entries = recentTimings().slice(0, 4).map(t => {
-    const name = t.action === 'ping' ? '连接测试' : (t.service === 'score' ? '计分板' : '卧底') + ' · ' + actionNames[t.action];
+    const name = t.action === 'ping' ? '连接测试' : names[t.service] + ' · ' + actionNames[t.action];
     const status = t.status === 200 ? '' : t.status ? ' HTTP ' + t.status : ' 网络失败';
     const head = name + ' ' + t.total + 'ms' + status;
     const detail = t.edge == null ? '无服务端计时' :

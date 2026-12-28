@@ -1,6 +1,7 @@
 <template>
   <view class="hub-page">
     <ProfileSheet v-if="editingProfile" :welcome="welcome" @close="closeProfile" @saved="closeProfile" />
+    <FeedbackSheet v-if="showFeedback" @close="showFeedback = false" />
     <!-- 顶部品牌栏与紧凑工具按钮（单屏直达核心工具） -->
     <view class="hub-header">
       <view class="brand-wrap">
@@ -14,6 +15,9 @@
           <text>{{ appStore.nickname === '我' ? '我的名片' : appStore.nickname }}</text> ✎
         </view>
         <view class="header-icons">
+          <button class="ink-btn feedback-btn" hover-class="ink-btn-hover" @tap="showFeedback = true">
+            问题反馈
+          </button>
           <view
             class="icon-toggle"
             :class="{ 'icon-toggle-on': appStore.soundEnabled }"
@@ -243,6 +247,7 @@ import { computed, reactive, ref } from 'vue';
 import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app';
 import { IS_CHARADES_ONLY_RELEASE, TOOL_REGISTRY } from '@/config/tools';
 import ProfileSheet from '@/shared/components/ProfileSheet.vue';
+import FeedbackSheet from '@/shared/components/FeedbackSheet.vue';
 import { useAppStore } from '@/shared/stores/app';
 import { playSound, triggerVibrate } from '@/shared/utils/audio';
 import {
@@ -275,6 +280,7 @@ const POLL_PRESETS = [
 
 const appStore = useAppStore();
 const editingProfile = ref(false);
+const showFeedback = ref(false);
 const welcome = ref(false);
 function closeProfile() {
   welcome.value = false;
@@ -680,6 +686,22 @@ onShareAppMessage(() => ({
 
 .icon-toggle-on {
   background-color: #D1FAE5;
+}
+
+.feedback-btn {
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 10px;
+  box-shadow: 0 2px 0 var(--ink);
+  font-size: 12px;
+  background: #FEF3C7;
+}
+
+@media (max-width: 355px) {
+  .brand-name { font-size: 21px; }
+  .brand-desc { font-size: 10px; }
+  .header-icons { gap: 4px; }
+  .feedback-btn { padding: 0 5px; }
 }
 
 .cloud-pill {

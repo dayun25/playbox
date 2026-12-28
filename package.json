@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:concurrency": "node --experimental-strip-types scripts/check-concurrency.mjs",
-    "test:db": "node scripts/build-install.mjs --check && node scripts/check-undercover.mjs && node --experimental-strip-types scripts/check-upgrade.mjs && node --experimental-strip-types scripts/check-upgrade.mjs --from-01",
+    "test:db": "node scripts/build-install.mjs --check && node scripts/check-undercover.mjs && node --experimental-strip-types scripts/check-upgrade.mjs && node --experimental-strip-types scripts/check-upgrade.mjs --from-01 && node --experimental-strip-types scripts/check-feedback.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {
