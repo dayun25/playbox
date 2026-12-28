@@ -1,7 +1,9 @@
-import { check, finish, uuid, type Query, type Row, type Limits } from './db.ts';
+import { check, checkNickname, finish, uuid, type Query, type Row, type Limits } from './db.ts';
 import { decks } from './decks.ts';
 
 const pairs = Array.from(decks.values()).flat();
+// Keep in sync with PRESET_AVATARS. The upgrade test checks both sides of this boundary.
+const presetCount = 192;
 function dealPair(req: Row) {
   const theme = req.theme ?? '';
   const question = req.question ?? 0;
@@ -98,13 +100,13 @@ export async function undercover(q: Query, req: Row, cfg: Limits): Promise<Row> 
   const name = typeof req.name === 'string' ? req.name.trim() : '';
   const avatar = req.avatar ?? '';
   if (op === 'create' || op === 'join' || op === 'profile')
-    check(name && Array.from(name).length <= 12, '请输入 1～12 字昵称');
+    checkNickname(name);
   if (op === 'create' || op === 'join') {
     check(
       typeof avatar === 'string' &&
         avatar.length <= 24000 &&
         (!avatar ||
-          /^preset:(?:[0-9]|[1-3][0-9]|4[0-7])$/.test(avatar) ||
+          (/^preset:(?:0|[1-9]\d*)$/.test(avatar) && Number(avatar.slice(7)) < presetCount) ||
           /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)),
       '头像格式无效',
     );

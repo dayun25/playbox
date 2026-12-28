@@ -73,6 +73,13 @@ function previousAvatars(code?: string) {
 export function roomCheckInterval(phase: Room['phase']) {
   return phase === 'playing' ? 5000 : 30000;
 }
+
+export function roomVibration(previous: Room | undefined, next: Room) {
+  if (previous?.phase !== 'playing' || previous.code !== next.code || previous.me !== next.me) return;
+  if (next.phase === 'finished') return 'gameOver';
+  if (next.phase === 'playing' && next.turn > previous.turn && next.notice) return 'tap';
+}
+
 export function mergeRoomUpdate(
   base: Room | undefined,
   update: (Room & { cachedAvatars?: boolean; historyBase?: number }) | VoteDelta,
@@ -86,12 +93,12 @@ export function mergeRoomUpdate(
       !update.voteHistory ||
       update.turn - base.turn !== update.voteHistory.length
     )
-      throw new Error('投票记录不连续，正在重新同步');
+      throw new Error('投票记录不连续，请刷新后再试');
     update = { ...update, voteHistory: [...base.voteHistory, ...update.voteHistory] };
   }
   if (!('votedIds' in update) && !update.cachedAvatars) return update;
   if (!base?.rosterTag || update.rosterTag !== base.rosterTag)
-    throw new Error('名单已变化，正在重新同步');
+    throw new Error('玩家名单有变化，请刷新后再试');
   if ('votedIds' in update) {
     const ids = new Set(update.votedIds);
     if (
@@ -99,7 +106,7 @@ export function mergeRoomUpdate(
       update.turn !== base.turn ||
       base.players.filter((p) => p.alive && ids.has(p.id)).length !== ids.size
     )
-      throw new Error('投票轮次不一致，正在重新同步');
+      throw new Error('投票进度有变化，请刷新后再试');
     return {
       ...base,
       etag: update.etag,
@@ -109,7 +116,7 @@ export function mergeRoomUpdate(
     };
   }
   const avatars = new Map(base.players.map((p) => [p.id, p.avatar]));
-  if (update.players.some((p) => !avatars.has(p.id))) throw new Error('头像缓存失效，正在重新同步');
+  if (update.players.some((p) => !avatars.has(p.id))) throw new Error('玩家资料有更新，请刷新后再试');
   return { ...update, players: update.players.map((p) => ({ ...p, avatar: avatars.get(p.id) })) };
 }
 

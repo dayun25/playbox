@@ -1,6 +1,7 @@
 import {
   bytes,
   check,
+  checkNickname,
   id,
   object,
   finish,
@@ -143,6 +144,11 @@ function settings(meta: unknown, existing: Player[], cfg: Limits) {
   );
   const players = meta.players as Player[];
   validatePlayers(players, cfg.max_players);
+  // Older scorebooks may contain longer names. Only validate additions and renames.
+  const oldNames = new Map(existing.map(p => [p.id, p.name]));
+  for (const p of players) {
+    if (oldNames.get(p.id) !== p.name) checkNickname(p.name);
+  }
   const byId = new Map(players.map((p) => [p.id, p]));
   for (const old of existing) {
     const edited = byId.get(old.id);
@@ -258,6 +264,7 @@ export async function score(q: Query, req: Row, cfg: Limits): Promise<Row> {
     const p = req.player;
     check(object(p) && id(p.id), '玩家编号无效');
     const old = players.find((x) => x.id === p.id);
+    if (!old || old.name !== p.name) checkNickname(p.name);
     if (!seat.player_id) {
       check(!old, '已有席位请由房主修改');
       players.push({ ...p, active: true } as Player);

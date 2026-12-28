@@ -351,7 +351,7 @@
             class="rename-input"
             type="nickname"
             placeholder="点此获取微信昵称或改名"
-            :maxlength="12"
+            :maxlength="NICKNAME_LIMIT"
             @blur="onRenameBlur"
             @change="onRenameBlur"
           />
@@ -664,7 +664,7 @@
               class="rename-input"
               type="nickname"
               placeholder="输入新玩家昵称"
-              :maxlength="12"
+              :maxlength="NICKNAME_LIMIT"
               @blur="(e: any) => { if (e?.detail?.value) newPlayerName = e.detail.value; }"
               @change="(e: any) => { if (e?.detail?.value) newPlayerName = e.detail.value; }"
             />
@@ -751,7 +751,7 @@
             class="claim-nick-input"
             type="nickname"
             placeholder="点此自动填入微信昵称"
-            :maxlength="12"
+            :maxlength="NICKNAME_LIMIT"
             @blur="onClaimNicknameBlur"
             @change="onClaimNicknameBlur"
           />
@@ -781,7 +781,7 @@
             class="claim-nick-input"
             type="text"
             placeholder="输入你的昵称（如：大云）"
-            :maxlength="12"
+            :maxlength="NICKNAME_LIMIT"
             @blur="onClaimNicknameBlur"
             @confirm="onClaimNicknameBlur"
           />
@@ -802,6 +802,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import ProfileSheet from '@/shared/components/ProfileSheet.vue';
+import { NICKNAME_LIMIT, normalizeNickname } from '@/shared/utils/nickname';
 import { onHide, onLoad, onShareAppMessage, onShow, onUnload } from '@dcloudio/uni-app';
 import { useAppStore } from '@/shared/stores/app';
 import { triggerVibrate } from '@/shared/utils/audio';
@@ -1089,7 +1090,7 @@ function openPlayerModal(playerId: string) {
   if (!target) return;
   activePlayerId.value = playerId;
   customDeltaInput.value = '';
-  renameInput.value = target.name;
+  renameInput.value = normalizeNickname(target.name);
 }
 
 function onPlayerQuickGive(amount: number) {
@@ -1167,7 +1168,7 @@ function openWechatClaimModal() {
   const curSelf = myPlayer.value;
   claimNickname.value =
     curSelf?.name && curSelf.name !== '我'
-      ? curSelf.name
+      ? normalizeNickname(curSelf.name)
       : appStore.nickname === '我'
         ? ''
         : appStore.nickname;
@@ -1193,7 +1194,7 @@ function onClaimNicknameBlur(e: { detail?: { value?: string } }) {
 }
 
 function onSubmitWechatClaim() {
-  const cleanName = claimNickname.value.trim();
+  const cleanName = normalizeNickname(claimNickname.value);
   if (!cleanName) {
     uni.showToast({ title: '请先输入你的昵称', icon: 'none' });
     return;

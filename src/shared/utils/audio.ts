@@ -5,7 +5,7 @@
 import { getAndroidBridge } from './platform';
 
 export type SoundName = 'countdown' | 'correct' | 'skip' | 'tick' | 'finish';
-export type VibrateKind = 'correct' | 'skip' | 'finish' | 'tap';
+export type VibrateKind = 'correct' | 'skip' | 'finish' | 'gameOver' | 'tap';
 
 function getAudioBase(): string {
   // #ifdef H5
@@ -205,7 +205,7 @@ export function triggerVibrate(kind: VibrateKind, enabled: boolean): void {
   const android = getAndroidBridge();
   if (android && typeof android.vibrate === 'function') {
     try {
-      android.vibrate(kind);
+      android.vibrate(kind === 'gameOver' ? 'finish' : kind);
       return;
     } catch {
       // ignore
@@ -215,7 +215,9 @@ export function triggerVibrate(kind: VibrateKind, enabled: boolean): void {
   // #ifdef H5
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
-      if (kind === 'finish') {
+      if (kind === 'gameOver') {
+        navigator.vibrate([160, 90, 260]);
+      } else if (kind === 'finish') {
         navigator.vibrate([45, 50, 75]);
       } else if (kind === 'correct') {
         navigator.vibrate(28);
@@ -233,7 +235,7 @@ export function triggerVibrate(kind: VibrateKind, enabled: boolean): void {
 
   if (typeof uni === 'undefined') return;
   try {
-    if (kind === 'finish') {
+    if (kind === 'finish' || kind === 'gameOver') {
       if (typeof uni.vibrateLong === 'function') {
         uni.vibrateLong({ fail() {} });
       }

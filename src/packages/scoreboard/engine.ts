@@ -7,6 +7,7 @@
  */
 
 import { generateId } from '@/shared/utils/id';
+import { normalizeNickname } from '@/shared/utils/nickname';
 import type {
   BoardState,
   HistoryRow,
@@ -59,7 +60,7 @@ export function createDefaultPlayers(
 ): ScorePlayer[] {
   const safeCount = Math.max(MIN_PLAYERS, Math.round(count) || MIN_PLAYERS);
   return Array.from({ length: safeCount }, (_, idx) => {
-    const customName = names?.[idx]?.trim();
+    const customName = normalizeNickname(names?.[idx] ?? '');
     const customAvatar = avatars?.[idx]?.trim();
     const customClientId = clientIds?.[idx]?.trim();
     return {

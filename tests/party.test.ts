@@ -1,12 +1,26 @@
 import { themes, questionsPerTheme, questionGroups } from '@/packages/party/topics';
-import { voteResultText } from '@/packages/party/voteResult';
-import { eliminatedLabel, isOlderSnapshot, mergeRoomUpdate, roomCheckInterval, type Room } from '@/packages/party/room';
+import { personalResult, voteResult } from '@/packages/party/voteResult';
+import { eliminatedLabel, isOlderSnapshot, mergeRoomUpdate, roomCheckInterval, roomVibration, type Room } from '@/packages/party/room';
 import { decks } from '../supabase/functions/playbox/decks';
 import { describe, expect, it } from 'vitest';
 import { stories, soupThemes, storyIds, restoreOrder } from '@/packages/party/stories';
 import { avatarSource, makeAvatarDataUri, partyAvatar, PRESET_AVATARS } from '@/shared/utils/avatars';
 
 describe('聚会工具', () => {
+  it('普通结算短震，双方获胜都只在进入终局时触发一次结束震动', () => {
+    const playing = { phase: 'playing', me: 'a', code: '123456', turn: 1, notice: '' } as Room;
+    const round = { ...playing, turn: 2, notice: '小明 出局' };
+    expect(roomVibration(playing, round)).toBe('tap');
+    expect(roomVibration(round, round)).toBeUndefined();
+    expect(roomVibration(round, { ...round, phase: 'waiting', turn: 3 })).toBeUndefined();
+    for (const winner of ['平民', '卧底']) {
+      const end: Room = { ...round, turn: 3, phase: 'finished', winner };
+      expect(roomVibration(round, end)).toBe('gameOver');
+      expect(roomVibration(end, end)).toBeUndefined();
+      expect(roomVibration(undefined, end)).toBeUndefined();
+      expect(roomVibration(round, { ...end, code: '999999' })).toBeUndefined();
+    }
+  });
   it('实时连接正常时对局中每 5 秒核对，等待室和终局每 30 秒核对', () => {
     expect(roomCheckInterval('playing')).toBe(5000);
     expect(roomCheckInterval('waiting')).toBe(30000);
@@ -45,16 +59,42 @@ describe('聚会工具', () => {
     expect(isOlderSnapshot(current, { ...missing, turn: 4 })).toBe(false);
     expect(isOlderSnapshot(current, { ...current, players: [...current.players].reverse() })).toBe(false);
   });
-  it('按房间规则显示出局身份，平票不提示身份', () => {
+  it('公开出局身份时，平民和卧底使用不同的结果背景', () => {
     const notice = '小明 出局';
-    expect(voteResultText(notice, null, true)).toBe('小明 出局（平民）');
-    expect(voteResultText(notice, null, true, '卧底')).toBe('小明 出局（卧底）');
-    expect(voteResultText(notice, null, false, '卧底')).toBe(notice);
-    expect(voteResultText(notice, '卧底', true)).toBe('小明 出局（平民）');
-    expect(voteResultText(notice, '平民', true)).toBe('小明 出局（卧底）');
-    expect(voteResultText(notice, '平民', false)).toBe(notice);
+    expect(voteResult(notice, null, true).title).toBe('好人出局');
+    expect(voteResult(notice, null, true, '平民', 2)).toEqual({
+      title: '好人出局', name: '小明', text: '好人出局 · 小明', tone: 'civilian',
+    });
+    expect(voteResult(notice, null, true, '卧底', 2)).toEqual({
+      title: '卧底出局', name: '小明', text: '卧底出局 · 小明', tone: 'spy',
+    });
+  });
+  it('个人胜负按阵营判断，出局玩家也能随阵营获胜', () => {
+    const good = { spy: false, alive: true };
+    const spy = { spy: true, alive: true };
+    expect(personalResult('平民', good)).toEqual({ tone: 'victory', role: '好人', title: '胜利！好人获胜' });
+    expect(personalResult('平民', { ...spy, alive: false })).toEqual({ tone: 'defeat', role: '卧底', title: '失败！卧底暴露' });
+    expect(personalResult('卧底', good)).toEqual({ tone: 'defeat', role: '好人', title: '失败！卧底获胜' });
+    expect(personalResult('卧底', spy)).toEqual({ tone: 'victory', role: '卧底', title: '胜利！成功潜伏' });
+    expect(personalResult('平民', { ...good, alive: false })).toEqual(personalResult('平民', good));
+    expect(personalResult('卧底', { ...spy, alive: false })).toMatchObject({ tone: 'victory', title: '胜利！卧底获胜' });
+    expect(personalResult('卧底', { spy: null, alive: true })?.tone).toBe('neutral');
+    expect(personalResult(null, spy)).toBeUndefined();
+  });
+  it('终局保留最后一名出局者的身份和姓名', () => {
+    const notice = '小明 出局';
+    expect(voteResult(notice, '卧底', true)).toMatchObject({ title: '好人出局', name: '小明' });
+    expect(voteResult(notice, '平民', true, '卧底')).toMatchObject({ title: '卧底出局', name: '小明' });
+    expect(voteResult(notice, '平民', true).text).toBe('卧底出局 · 小明');
+    expect(voteResult(notice, '平民', false).text).toBe('玩家出局 · 小明');
+  });
+  it('匿名投票、平票和无法确定的身份都用中性背景', () => {
+    const notice = '小明 出局';
+    const hidden = { title: '玩家出局', name: '小明', text: '玩家出局 · 小明', tone: 'neutral' };
+    for (const role of ['平民', '卧底']) expect(voteResult(notice, null, false, role)).toEqual(hidden);
+    expect(voteResult(notice, null, true, null, 3)).toEqual(hidden);
     const tie = '最高票平局，讨论后重新投票';
-    expect(voteResultText(tie, null, true)).toBe(tie);
+    expect(voteResult(tie, null, true)).toEqual({ title: tie, name: '', text: tie, tone: 'neutral' });
   });
   it('每个主题一百道完整的海龟汤，标题、汤面、提示和汤底均不重复', () => {
     expect(soupThemes).toHaveLength(4);
@@ -123,7 +163,7 @@ describe('聚会工具', () => {
       expect(partyAvatar(url)).toBe('');
       expect(avatarSource(url)).toBe('');
     }
-    expect(avatarSource('preset:99')).toBe('');
+    expect(avatarSource('preset:' + PRESET_AVATARS.length)).toBe('');
   });
 });
 

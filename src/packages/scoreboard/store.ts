@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { recordFault } from '@/shared/utils/diagnostics';
+import { normalizeNickname } from '@/shared/utils/nickname';
 import { readStorage, writeStorage } from '@/shared/utils/storage';
 import { generateId, getOrCreateClientId, normalizeRoomCode } from '@/shared/utils/id';
 import { getActiveCloudProviderLabel, roomStorageKey } from '@/shared/utils/cloudConfig';
@@ -526,7 +527,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
         if (typeof uni !== 'undefined') uni.showToast?.({title:'房间已满',icon:'none'});
         return null;
       }
-      const clean = name.trim().slice(0, 12) || `玩家${session.players.length + 1}`;
+      const clean = normalizeNickname(name) || `玩家${session.players.length + 1}`;
       const cleanAvatar = (avatarUrl || '').trim();
       const newId = generateId('p');
       session.players.push({
@@ -564,7 +565,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       if (!target) return;
       let changed = false;
       if (patch.name !== undefined) {
-        const clean = patch.name.trim().slice(0, 12);
+        const clean = normalizeNickname(patch.name);
         if (clean && clean !== target.name) {
           target.name = clean;
           changed = true;
@@ -596,7 +597,7 @@ export const useScoreboardStore = defineStore('scoreboard', {
       const session = this.activeSession;
       if (!session) return { ok: false, action: 'joined' };
       const myCid = getOrCreateClientId();
-      const cleanName = input.nickname.trim().slice(0, 12) || '好友';
+      const cleanName = normalizeNickname(input.nickname) || '好友';
       const cleanAvatar = (input.avatarUrl || '').trim();
 
       const existingId = resolveCurrentPlayerId(session, myCid);

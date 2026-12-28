@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { readStorage, writeStorage } from '@/shared/utils/storage';
 import { getOrCreateClientId } from '@/shared/utils/id';
+import { normalizeNickname } from '@/shared/utils/nickname';
 import {
   generateRandomWebProfile,
   randomPresetAvatarUri,
@@ -26,13 +27,13 @@ const DEFAULT_PREFS: AppPreferences = {
 export const useAppStore = defineStore('app', {
   state: () => {
     const saved = readStorage<Partial<AppPreferences>>(APP_PREFS_KEY, {});
-    let nickname = saved.nickname || DEFAULT_PREFS.nickname;
+    let nickname = normalizeNickname(saved.nickname || '') || DEFAULT_PREFS.nickname;
     let avatarUrl = saved.avatarUrl || DEFAULT_PREFS.avatarUrl;
     let shouldPersistInitial = false;
 
     // 网页版 / H5 首次访问自动生成随机昵称与随机萌趣头像并持久化
     // #ifdef H5
-    if (!saved.nickname || saved.nickname === '我') {
+    if (nickname === '我') {
       nickname = randomPresetNickname();
       shouldPersistInitial = true;
     }
@@ -85,7 +86,7 @@ export const useAppStore = defineStore('app', {
       this.persist();
     },
     setNickname(name: string) {
-      const clean = name.trim().slice(0, 12);
+      const clean = normalizeNickname(name);
       if (!clean) return;
       this.nickname = clean;
       this.persist();
@@ -96,7 +97,7 @@ export const useAppStore = defineStore('app', {
     },
     setProfile(patch: { nickname?: string; avatarUrl?: string }) {
       if (patch.nickname !== undefined) {
-        const clean = patch.nickname.trim().slice(0, 12);
+        const clean = normalizeNickname(patch.nickname);
         if (clean) this.nickname = clean;
       }
       if (patch.avatarUrl !== undefined) {

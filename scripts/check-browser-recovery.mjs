@@ -160,22 +160,45 @@ export async function testPages(db, handler) {
     const all = [host, ...guests];
     await host.locator('.seat').nth(5).waitFor();
     await tap(host, '开始发牌 · 2 名卧底');
-    await Promise.all(all.map((p) => p.getByText(/实时同步/).waitFor()));
-    async function vote(p) {
+    await Promise.all(all.map((p) => p.getByText('已连接', { exact: true }).waitFor()));
+    faults.get(host).lag = true;
+    await tap(host, '刷新');
+    const loading = host.locator('.room-status.busy');
+    await loading.waitFor();
+    assert.equal(await loading.innerText(), '刷新中');
+    assert.notEqual(await loading.evaluate(el => getComputedStyle(el, '::before').animationName), 'none');
+    await loading.waitFor({ state: 'hidden' });
+    const summary = host.locator('.game-summary');
+    assert.match(await summary.innerText(), /2 卧底 · 4 好人/);
+    assert.equal(await host.locator('.game-rules').count(), 0);
+    await summary.tap();
+    await host.locator('.game-rules').getByText(/匿名投票/).waitFor();
+    await summary.tap();
+    await host.locator('.game-rules').waitFor({ state: 'hidden' });
+    assert.equal(await host.locator('.seat').getByText('改名', { exact: true }).count(), 1);
+    async function vote(p, cancel = false) {
       const i = await p
         .locator('.seat')
         .evaluateAll((rows) => rows.findIndex((r) => r.innerText.includes('（我）')));
       assert.ok(i >= 0);
-      await p
-        .locator('.seat')
-        .nth((i + 1) % 6)
-        .getByText('投票', { exact: true })
-        .tap();
-      await tap(p, '确定');
+      const index = (i + 1) % 6;
+      const target = p.locator('.seat').nth(index);
+      await target.getByText('投票', { exact: true }).tap();
+      const dialog = p.getByRole('dialog');
+      await dialog.getByText('本轮匿名投票，提交后不能改票。').waitFor();
+      const name = await dialog.locator('#vote-name').innerText();
+      assert.ok((await target.innerText()).includes(`${index + 1}. ${name}`));
+      if (cancel) {
+        await dialog.getByText('取消', { exact: true }).tap();
+        await dialog.waitFor({ state: 'hidden' });
+        return;
+      }
+      await dialog.getByText(`确认投给 ${index + 1} 号`, { exact: true }).tap();
     }
+    await vote(host, true);
     faults.get(host).drop = 'vote';
     await vote(host);
-    await host.getByText(/服务器尚未收到/).waitFor();
+    await host.getByText(/这次没投成功/).waitFor();
     faults.get(guests[0]).mute = true;
     faults.get(host).lose = 'vote';
     await vote(host);
@@ -184,11 +207,26 @@ export async function testPages(db, handler) {
     await host.getByText(/本轮已投票/).waitFor();
     await guests[0].locator('.voted').first().waitFor();
     faults.get(guests[0]).mute = false;
-    await Promise.all(guests.map(vote));
+    await Promise.all(guests.map(p => vote(p)));
     await Promise.all(all.map((p) => tap(p, '进入下一轮')));
-    await Promise.all(all.map(vote));
+    await Promise.all(all.map(p => vote(p)));
+    await host.setViewportSize({ width: 568, height: 320 });
     for (const p of all) {
-      await p.getByText('进入下一轮', { exact: true }).waitFor();
+      const dialog = p.getByRole('dialog');
+      await dialog.getByText('最高票平局，讨论后重新投票').waitFor();
+      const next = dialog.getByText('进入下一轮', { exact: true });
+      const box = await next.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height);
+      if (p === host) {
+        const body = dialog.locator('.result-body');
+        assert.ok(await body.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop > 0;
+        }));
+        assert.deepEqual(await next.boundingBox(), box);
+      }
+      await next.tap();
+      await dialog.waitFor({ state: 'hidden' });
       await tap(p, '查看各轮 ↓');
       assert.equal(await p.locator('.round').count(), 2);
       assert.equal(await p.locator('.direction').count(), 0);

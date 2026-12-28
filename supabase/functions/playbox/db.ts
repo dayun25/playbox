@@ -18,6 +18,9 @@ export class Rejected extends Error {}
 export function check(value: unknown, message = '请求格式有误'): asserts value {
   if (!value) throw new Rejected(message);
 }
+export function checkNickname(name: unknown): asserts name is string {
+  check(typeof name === 'string' && name.trim() && Array.from(name).length <= 8, '请输入 1～8 字昵称');
+}
 export function object(value: unknown): value is Row {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }

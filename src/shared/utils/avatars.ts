@@ -1,8 +1,17 @@
-/**
- * 网页版 / 非微信端通用随机头像与随机昵称生成器
- * - 头像池：48 款精选萌趣 SVG 头像（轻量 Data URI，约 350 字节，跨端同步无压力）
- * - 昵称池：44 形容词 × 46 角色词（2000+ 组合）+ 24 个经典聚会昵称，极低撞名率
- */
+// 头像下标会作为 preset:编号 存入房间。只在末尾追加，并同步云函数的编号上限。
+const colors = ['#BAE6FD', '#FDE68A', '#C4B5FD', '#A7F3D0', '#FED7AA', '#FBCFE8', '#C7D2FE', '#BEF264'];
+const extraAvatars = [
+  // 动物、飞鸟和水族，每个头像使用一个 Unicode 码点
+  '🐭🐗🐴🐲🐍🐑🐓🐘', '🐪🐿🦒🦓🦌🦏🦛🦍', '🦘🦙🦡🦨🦧🦇🐾🐌',
+  '🦅🦆🦢🦜🦚🕊🐦🐣', '🐟🐠🐡🦞🦐🦀🦑🐚', '🐊🦎🦕🐞🐛🐜🐋🦗',
+  // 水果、点心和小吃
+  '🍏🍎🍐🍊🍋🍌🍇🍍', '🍈🍒🥝🥥🍅🍆🥕🌽', '🍙🍣🍤🍜🍥🥟🍞🥐',
+  '🍟🌭🌮🥪🥞🍳🍿🧀', '🍦🍧🍨🍰🍫🍬🍭🍮',
+  // 花草、星空和自然
+  '🌻🌷🌹🌸🌼🌺💐🍁', '🌈🌙🌞🌎🔥💧🌊⚡', '🌴🌲🌱🍂🍃🌾🐉🌋',
+  // 运动、乐器和旅行
+  '⚽🏀🎾🏈🎱🏓🏸🎳', '🎸🎷🎺🎻🎧🎤🎹🥁', '🚗🚲🚌🚂🚁🚢⛵🎡', '🎨💎🎩🎈🧸🤖👻👽',
+].flatMap((group, row) => Array.from(group, (emoji, i) => ({ emoji, bg: colors[(row + i) % colors.length] })));
 
 export const PRESET_AVATARS = [
   // 萌宠动物
@@ -55,7 +64,8 @@ export const PRESET_AVATARS = [
   { emoji: '🌟', bg: '#FDE68A' },
   { emoji: '🍄', bg: '#FECACA' },
   { emoji: '🌵', bg: '#A7F3D0' },
-  { emoji: '🍀', bg: '#86EFAC' }
+  { emoji: '🍀', bg: '#86EFAC' },
+  ...extraAvatars
 ] as const;
 
 export const NICKNAME_ADJECTIVES = [
@@ -64,7 +74,14 @@ export const NICKNAME_ADJECTIVES = [
   '起飞', '冲锋', '神算', '闪现', '满血', '热血', '机智', '优雅',
   '开心', '迷糊', '霸气', '超能', '幸运', '招财', '无敌', '酷炫',
   '悠闲', '熬夜', '清一色', '天胡', '绝杀', '满贯', '必胜', '旺财',
-  '好运', '顺风', '暴击', '佛系'
+  '好运', '顺风', '暴击', '佛系', '自信', '潇洒', '乐天', '逍遥',
+  '蹦跶', '蹦迪', '打盹', '贪吃', '慢跑', '偷懒', '迷路', '夜游',
+  '爆笑', '机灵', '搞怪', '害羞', '乖巧', '高冷', '呆萌', '傲娇',
+  '冒泡', '潜水', '冲浪', '追风', '逐浪', '踏雪', '追星', '飞天',
+  '银河', '月光', '星际', '云端', '海岛', '极光', '深海', '雨林',
+  '薄荷', '蜜糖', '海盐', '芝士', '焦糖', '香草', '柠檬', '抹茶',
+  '摇滚', '爵士', '复古', '闪亮', '发光', '彩虹', '霓虹', '霹雳',
+  '全能', '神秘', '勇敢', '大力', '闪电', '疾风', '满分', '天才'
 ] as const;
 
 export const NICKNAME_NOUNS = [
@@ -73,7 +90,16 @@ export const NICKNAME_NOUNS = [
   '小黄鸭', '猫头鹰', '哈士奇', '小仓鼠', '干脆面', '小水獭', '小刺猬', '小乌龟',
   '大鲸鱼', '小海豚', '霸王龙', '火烈鸟', '小树懒', '小蜜蜂', '小蝴蝶', '小鲨鱼',
   '小草莓', '水蜜桃', '牛油果', '大西瓜', '甜甜圈', '奶茶控', '雀圣', '牌神',
-  '大赢家', '气氛组', '财神爷', '台球手', '桌游王', '好运星'
+  '大赢家', '气氛组', '财神爷', '台球手', '桌游王', '好运星', '小侦探', '预言家',
+  '小浣熊', '长颈鹿', '斑马君', '小河马', '小松鼠', '梅花鹿', '小袋鼠', '羊驼',
+  '小海豹', '小龙虾', '寄居蟹', '海星', '小丑鱼', '海马', '大白鹅', '小海鸥',
+  '小野猪', '小象', '小蜗牛', '小毛球', '小恐龙', '飞鱼', '小猎豹', '小鹦鹉',
+  '小笼包', '汤圆', '饭团', '小饼干', '蛋挞', '布丁', '泡芙', '松饼',
+  '可颂', '爆米花', '小丸子', '小麻薯', '甜筒', '棉花糖', '小馒头', '果冻',
+  '小番茄', '小橘子', '小芒果', '小樱桃', '小栗子', '小南瓜', '椰子', '小土豆',
+  '吉他手', '鼓手', '魔术师', '旅行家', '冒险家', '宇航员', '发明家', '飞行员',
+  '小船长', '向导', '守门员', '弓箭手', '骑士', '小巫师', '大厨', '指挥官',
+  '小火箭', '纸飞机', '小风车', '小星球', '小行星', '向日葵', '蒲公英', '小蘑菇'
 ] as const;
 
 export const STANDALONE_NICKNAMES = [
@@ -82,7 +108,13 @@ export const STANDALONE_NICKNAMES = [
   '锦鲤附体中', '低调大赢家', '夜宵买单王', '全场最佳MVP',
   '绝地翻盘手', '顺风顺水君', '一发入魂王', '发财小能手',
   '杠上开花王', '牌运亨通星', '聚会开心果', '好运连连看',
-  '佛系躺赢家', '快乐干饭人', '幸运星本人', '稳操胜券君'
+  '佛系躺赢家', '快乐干饭人', '幸运星本人', '稳操胜券君',
+  '再来一局嘛', '让我想想看', '我先笑为敬', '坐等神反转',
+  '开局先喝水', '全靠第六感', '别看我看他', '听起来有理',
+  '自带掌声', '本桌喜剧人', '表情管理中', '脑洞营业中',
+  '先吃一口瓜', '今天不熬夜', '打个盹就来', '正在憋大招',
+  '会飞的土豆', '月亮邮递员', '星球巡逻员', '快乐收藏家',
+  '奶茶续命中', '布丁保卫者', '橘子汽水侠', '夜宵研究员'
 ] as const;
 
 export function makeAvatarDataUri(emoji: string, bg: string): string {
@@ -94,37 +126,29 @@ function randomInt(max: number): number {
   return Math.floor(Math.random() * max);
 }
 
+const presetUris = PRESET_AVATARS.map(({ emoji, bg }) => makeAvatarDataUri(emoji, bg));
+
+function pickOther(total: number, valueAt: (index: number) => string, previous?: string) {
+  const index = randomInt(total);
+  const value = valueAt(index);
+  if (value !== previous) return value;
+  // 撞到当前选项时，从其余位置等概率重抽一次。
+  const other = randomInt(total - 1);
+  return valueAt(other < index ? other : other + 1);
+}
+
 export function randomPresetAvatarUri(excludeUri?: string): string {
-  const total = PRESET_AVATARS.length;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const item = PRESET_AVATARS[randomInt(total)];
-    const uri = makeAvatarDataUri(item.emoji, item.bg);
-    if (!excludeUri || uri !== excludeUri) {
-      return uri;
-    }
-  }
-  const fallback = PRESET_AVATARS[randomInt(total)];
-  return makeAvatarDataUri(fallback.emoji, fallback.bg);
+  return pickOther(presetUris.length, i => presetUris[i], excludeUri);
 }
 
 export function randomPresetNickname(excludeName?: string): string {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    // 85% 走 形容词+角色词（2000+ 组合），15% 走精选聚会趣味词
-    let candidate: string;
-    if (Math.random() < 0.85) {
-      const adj = NICKNAME_ADJECTIVES[randomInt(NICKNAME_ADJECTIVES.length)];
-      const noun = NICKNAME_NOUNS[randomInt(NICKNAME_NOUNS.length)];
-      candidate = `${adj}${noun}`.slice(0, 8);
-    } else {
-      candidate = STANDALONE_NICKNAMES[randomInt(STANDALONE_NICKNAMES.length)];
-    }
-    if (!excludeName || candidate !== excludeName) {
-      return candidate;
-    }
-  }
-  return `${NICKNAME_ADJECTIVES[randomInt(NICKNAME_ADJECTIVES.length)]}${
-    NICKNAME_NOUNS[randomInt(NICKNAME_NOUNS.length)]
-  }`.slice(0, 8);
+  // 组合名和独立昵称等概率抽取，避免少量独立昵称被频繁抽中。
+  const nouns = NICKNAME_NOUNS.length;
+  const combinations = NICKNAME_ADJECTIVES.length * nouns;
+  return pickOther(combinations + STANDALONE_NICKNAMES.length, i => {
+    if (i >= combinations) return STANDALONE_NICKNAMES[i - combinations];
+    return NICKNAME_ADJECTIVES[Math.floor(i / nouns)] + NICKNAME_NOUNS[i % nouns];
+  }, excludeName);
 }
 
 export function generateRandomWebProfile(exclude?: {
@@ -142,7 +166,6 @@ export function nextPresetAvatarUri(currentUri?: string): string {
 }
 
 // Only send a preset identifier or an inline thumbnail. Device paths stay local.
-const presetUris = PRESET_AVATARS.map(({ emoji, bg }) => makeAvatarDataUri(emoji, bg));
 export function partyAvatar(uri: string) {
   const index = presetUris.indexOf(uri);
   if (index >= 0) return 'preset:' + index;

@@ -6,6 +6,7 @@ const run = (name) => db.exec(readFileSync('docs/' + name + '.sql', 'utf8'));
 const stage = (name) => run('v2.1/' + name);
 const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 import { createHandler } from '../supabase/functions/playbox/handler.ts';
+import { PRESET_AVATARS } from '../src/shared/utils/avatars.ts';
 const handler = createHandler(
   (work) =>
     db.transaction(async (tx) => {
@@ -164,6 +165,14 @@ assert.ok(host.playersTag);
 assert.equal((await call('sync', { code, ticket: host.ticket, playersTag: host.playersTag })).meta.players, null);
 const member = await call('join', { code });
 assert.equal(member.host, false);
+const maxName = '一二三四五六七八';
+const tooLongName = maxName + '九';
+assert.match((await call('profile', {
+  code, ticket: member.ticket, player: { id: 'b', name: tooLongName },
+})).error, /8 字昵称/);
+assert.match((await call('meta', {
+  code, ticket: host.ticket, meta: { ...meta, players: [{ ...meta.players[0], name: tooLongName }] },
+})).error, /8 字昵称/);
 assert.ok((await call('meta', { code, meta, ticket: member.ticket })).error);
 assert.ok((await call('sync', { code, ticket: prior.ticket })).error);
 assert.equal(
@@ -236,13 +245,23 @@ assert.ok(uc.ticket, JSON.stringify(uc));
 assert.match((await call('join', { code: uc.code, name: '房主' }, 'play_undercover')).error, /昵称/);
 await assert.rejects(db.exec("select public.play_undercover('{}')"), /permission denied/);
 const party = (action, info) => call(action, info, 'party');
+assert.match((await party('join', { code: uc.code, name: tooLongName })).error, /8 字昵称/);
 assert.match((await party('join', { code: uc.code, name: '甲', avatar: 'https://example.invalid/photo' })).error, /头像/);
+const presetCount = PRESET_AVATARS.length;
+assert.match((await party('join', { code: uc.code, name: '甲', avatar: 'preset:' + presetCount })).error, /头像/);
 const roster = [uc];
-for (const name of ['乙', '丙', '丁']) roster.push(await party('join', { code: uc.code, name }));
+const lastPreset = 'preset:' + (presetCount - 1);
+roster.push(await party('join', { code: uc.code, name: '乙', avatar: lastPreset }));
+assert.equal(roster[1].players.find(p => p.id === roster[1].me).avatar, lastPreset);
+const thumbnail = 'data:image/jpeg;base64,/9j/2Q==';
+roster.push(await party('join', { code: uc.code, name: '丙', avatar: thumbnail }));
+roster.push(await party('join', { code: uc.code, name: '丁' }));
+assert.equal(roster[3].players.find(p => p.id === roster[2].me).avatar, thumbnail);
 const card = (p, turn = 0) => ({ ticket: p.ticket, code: uc.code, turn });
 assert.ok(uc.signal && uc.rosterTag);
 const rename = (p, name, turn = 0) => party('profile', { ...card(p, turn), name, target: uc.me });
-for (const invalid of ['  ', '字'.repeat(13), ' 房主 '])
+assert.equal((await rename(roster[1], maxName)).players.find(p => p.id === roster[1].me).name, maxName);
+for (const invalid of ['  ', tooLongName, ' 房主 '])
   assert.match((await rename(roster[1], invalid)).error, /昵称/);
 assert.ok((await rename({ticket: crypto.randomUUID()}, '无效')).error);
 const renamed = await rename(roster[1], ' 小乙 ');

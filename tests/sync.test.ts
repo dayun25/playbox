@@ -5,7 +5,9 @@ import {
   isCloudSyncConfigured,
   saveCloudSyncConfig
 } from '@/shared/utils/cloudConfig';
-import { clearMemoryStorage } from '@/shared/utils/storage';
+import { clearMemoryStorage, writeStorage } from '@/shared/utils/storage';
+import { useAppStore } from '@/shared/stores/app';
+import { NICKNAME_LIMIT } from '@/shared/utils/nickname';
 import {
   computeAdaptivePollDelayMs,
   createUniCloudAdapter,
@@ -38,6 +40,7 @@ import {
   generateRandomWebProfile,
   NICKNAME_ADJECTIVES,
   NICKNAME_NOUNS,
+  STANDALONE_NICKNAMES,
   PRESET_AVATARS,
   randomPresetAvatarUri,
   randomPresetNickname
@@ -569,9 +572,37 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     expect(recognizedId).toBe(joined.playerId);
   });
 
+  it('名片和计分板新增、改名均限制为 8 个字，保留完整的 Unicode 字符', () => {
+    const eight = '一二三四五六七🐱';
+    const longer = eight + '九';
+    writeStorage('playbox_app_prefs_v1', { nickname: longer, avatarUrl: 'avatar' });
+    const app = useAppStore();
+    expect(app.nickname).toBe(eight);
+    app.setNickname('  一二三四五六七八九  ');
+    expect(app.nickname).toBe('一二三四五六七八');
+    app.setProfile({ nickname: longer });
+    expect(app.nickname).toBe(eight);
+    expect(app.avatarUrl).toBe('avatar');
+    const store = useScoreboardStore();
+    store.startNewSession({ playerCount: 1, playerNames: [longer] });
+    expect(store.activeSession!.players[0].name).toBe(eight);
+    const playerId = store.addPlayer(longer)!;
+    expect(store.activeSession!.players[1].name).toBe(eight);
+    store.renamePlayer(playerId, '一二三四五六七八九');
+    expect(store.activeSession!.players[1].name).toBe('一二三四五六七八');
+  });
+
   it('网页版随机头像池与随机昵称池规模充足且支持不重复随机生成', () => {
-    expect(PRESET_AVATARS.length).toBeGreaterThanOrEqual(40);
-    expect(NICKNAME_ADJECTIVES.length * NICKNAME_NOUNS.length).toBeGreaterThanOrEqual(1500);
+    expect(PRESET_AVATARS.length).toBeGreaterThanOrEqual(192);
+    expect(new Set(PRESET_AVATARS.map(a => a.emoji)).size).toBe(PRESET_AVATARS.length);
+    expect(PRESET_AVATARS[47]).toEqual({ emoji: '🍀', bg: '#86EFAC' });
+    const names = [
+      ...NICKNAME_ADJECTIVES.flatMap(adj => NICKNAME_NOUNS.map(noun => adj + noun)),
+      ...STANDALONE_NICKNAMES,
+    ];
+    expect(names.length).toBeGreaterThanOrEqual(12000);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.every(name => Array.from(name).length <= NICKNAME_LIMIT)).toBe(true);
 
     const first = generateRandomWebProfile();
     expect(first.nickname.length).toBeGreaterThan(0);
@@ -583,6 +614,20 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
 
     const nextName = randomPresetNickname(first.nickname);
     expect(nextName).not.toBe(first.nickname);
+  });
+
+  it('随机数连续相同时，换一换仍会跳过当前昵称和头像', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const first = generateRandomWebProfile();
+      const next = generateRandomWebProfile(first);
+      expect(next.nickname).not.toBe(first.nickname);
+      expect(next.avatarUrl).not.toBe(first.avatarUrl);
+      random.mockReturnValue(0.999999);
+      expect(randomPresetNickname()).toBe(STANDALONE_NICKNAMES.at(-1));
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it('本地旧局不按日期或数量自动删除', () => {

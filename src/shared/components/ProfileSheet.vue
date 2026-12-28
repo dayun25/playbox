@@ -23,7 +23,7 @@
           class="wx-nick-input"
           type="nickname"
           placeholder="点此弹出微信昵称一键填入"
-          :maxlength="12"
+          :maxlength="NICKNAME_LIMIT"
           @blur="onAuthNicknameBlur"
           @change="onAuthNicknameBlur"
         />
@@ -52,8 +52,8 @@
           v-model="authNickname"
           class="wx-nick-input"
           type="text"
-          placeholder="输入你的昵称（如：大云）"
-          :maxlength="12"
+          placeholder="输入昵称，最多 8 字"
+          :maxlength="NICKNAME_LIMIT"
           @blur="onAuthNicknameBlur"
           @confirm="onAuthNicknameBlur"
         />
@@ -86,6 +86,7 @@
 import { computed, ref } from 'vue';
 import { writeStorage } from '@/shared/utils/storage';
 import { useAppStore } from '@/shared/stores/app';
+import { NICKNAME_LIMIT, normalizeNickname } from '@/shared/utils/nickname';
 import { triggerVibrate } from '@/shared/utils/audio';
 import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
@@ -112,7 +113,7 @@ async function onAuthChooseAvatar(e: { detail?: { avatarUrl?: string } }) {
 }
 
 function onAuthNicknameBlur(e: { detail?: { value?: string } }) {
-  const val = (e?.detail?.value || '').trim();
+  const val = normalizeNickname(e?.detail?.value || '');
   if (val) {
     authNickname.value = val;
   }
@@ -120,7 +121,7 @@ function onAuthNicknameBlur(e: { detail?: { value?: string } }) {
 
 function onConfirmWechatAuth() {
   if (busy.value) return uni.showToast({ title: '头像处理中', icon: 'none' });
-  const nickname = authNickname.value.trim();
+  const nickname = normalizeNickname(authNickname.value);
   if (!nickname || nickname === '我')
     return uni.showToast({ title: '请填写能区分玩家的昵称', icon: 'none' });
   appStore.setProfile({ nickname, avatarUrl: authAvatar.value });
