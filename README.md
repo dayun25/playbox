@@ -1,6 +1,6 @@
 # playbox · 大云的百宝箱
 
-[打开网页版](https://dayun25.github.io/box/) · [下载 Android 版](https://dayun25.github.io/box/download/)
+[打开网页版](https://dayun25.github.io/box/) · [下载 Android 版](https://dayun25.github.io/box/download/) · [项目交接文档](docs/HANDOVER.md)
 
 源码仓库为 `dayun25/playbox`。网页由 `dayun25/box` 独立发布，分享链接统一使用 `/box/`。
 
