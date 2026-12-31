@@ -490,11 +490,15 @@ describe('局域网 UDP 实时同步与双模 Store 编排', () => {
     const currentId = store.currentRoom!.id;
     expect((await store.joinRoomAuto('CLD888')).ok).toBe(false);
     expect((await store.joinRoomAuto('LAN777')).sessionId).toBe(currentId);
-    await store.exitCurrentRoom();
-    expect(store.currentRoom).toBeNull();
+    await expect(store.switchRoomFromInvite(currentId, 'BAD')).rejects.toThrow('房间号');
+    await expect(store.switchRoomFromInvite('stale', 'CLD888')).rejects.toThrow('已变更');
+    expect((await store.switchRoomFromInvite(currentId, 'LAN777')).sessionId).toBe(currentId);
+    store.saveFailed = true;
+    await expect(store.switchRoomFromInvite(currentId, 'CLD888')).rejects.toThrow('已保留当前房间');
+    expect(store.currentRoom?.id).toBe(currentId);
+    store.saveFailed = false;
+    const joinCloud = await store.switchRoomFromInvite(currentId, 'CLD888');
     expect(store.sessions.some(s => s.id === currentId)).toBe(true);
-    // 自动探测加入云端房间
-    const joinCloud = await store.joinRoomAuto('CLD888');
     expect(joinCloud.ok).toBe(true);
     expect(joinCloud.mode).toBe('cloud');
     expect(store.activeSession?.syncMode).toBe('cloud');

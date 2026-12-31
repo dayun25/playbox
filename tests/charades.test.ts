@@ -31,6 +31,22 @@ describe('比划词卡核心逻辑', () => {
     clearMemoryStorage();
   });
 
+  it('保留有固定说法的长词，排除生硬拼接的动作', () => {
+    const life = getDeckById('life')!.words;
+    expect(life).toEqual(expect.arrayContaining(['变魔术', '太阳能热水器', '老狼老狼几点了']));
+    expect(life).toEqual(expect.arrayContaining(['擦脸', '切鱼片', '称体重']));
+    const idioms = getDeckById('idioms')!.words;
+    expect(idioms).toEqual(expect.arrayContaining(['三天打鱼两天晒网', '九牛二虎之力', '冰冻三尺非一日之寒']));
+    expect(getDeckById('entertainment')!.words).toEqual(expect.arrayContaining(['武松打虎', '二人转', '忍者跑']));
+    expect(getDeckById('nature')!.words).toContain('死海');
+    const all = new Set(getMixAllDeck().words);
+    for (const word of ['猜牌魔术', '卷尺缩手', '洗沟叹气', '夹衣夹', '擦毛巾', '片鱼片',
+      '九牛二虎', '冰冻三尺', '二人转转手绢', '鸣人忍者跑', '死海漂浮',
+      '盖聂', '坂田银时', '卫庄', '黑崎一护', '草薙京']) {
+      expect(all.has(word)).toBe(false);
+    }
+  });
+
   it('内置词库数据完整且全局无重复', () => {
     expect(BUILTIN_DECKS.length).toBe(4);
     let total = 0;
@@ -179,7 +195,7 @@ describe('比划词卡核心逻辑', () => {
   });
 
   it('高相似词组（洗漱系列等）准确归入同一语义细簇', () => {
-    const washWords = ['刷牙', '挤牙膏', '漱口', '洗脸', '擦毛巾', '照镜子', '梳头', '吹头发', '刮胡子'];
+    const washWords = ['刷牙', '挤牙膏', '漱口', '洗脸', '擦脸', '照镜子', '梳头', '吹头发', '刮胡子'];
     const clusterIds = new Set(washWords.map((w) => getWordSubClusterId('life', w)));
     expect(clusterIds.size).toBe(1);
     expect(clusterIds.has(null)).toBe(false);

@@ -1,6 +1,6 @@
 <template>
   <view v-if="invitation" class="board-page">
-    <ProfileSheet :invite-code="invitation.code" @saved="acceptInvite" @close="cancelInvite" />
+    <ProfileSheet :invite-code="invitation.code" :from-room="invitation.from?.code" @saved="acceptInvite" @close="cancelInvite" />
   </view>
   <view v-else class="board-page">
     <!-- 顶部栏 -->
@@ -964,22 +964,47 @@ const transferPreviewText = computed(() => {
   return `${fromNames} 各扣 ${formatScoreNumber(amt)} → ${toName} 得 +${formatScoreNumber(total)}`;
 });
 
-const invitation = ref<{ code: string; hint?: 'cloud' | 'lan'; fallbackSnap?: string }>();
+const invitation = ref<{
+  code: string; hint?: 'cloud' | 'lan'; fallbackSnap?: string;
+  from?: { id: string; code: string };
+}>();
+let joiningInvite = false;
 function cancelInvite() {
+  if (joiningInvite) return;
+  if (store.currentRoom) {
+    invitation.value = undefined;
+    store.connectLiveSync();
+    return;
+  }
   safeNavigateBack('/packages/scoreboard/pages/lobby/index');
 }
 async function acceptInvite() {
-  if (!invitation.value) return;
-  const { code, hint, fallbackSnap } = invitation.value;
-  invitation.value = undefined;
-  uni.showLoading({ title: `加入房间 ${code}…` });
-  const res = await store.joinRoomAuto(code, hint, fallbackSnap);
-  uni.hideLoading();
+  if (!invitation.value || joiningInvite) return;
+  const { code, hint, fallbackSnap, from } = invitation.value;
+  joiningInvite = true;
+  uni.showLoading({ title: from ? '正在换房…' : `加入房间 ${code}…`, mask: true });
+  let res;
+  try {
+    res = from
+      ? await store.switchRoomFromInvite(from.id, code, hint, fallbackSnap)
+      : await store.joinRoomAuto(code, hint, fallbackSnap);
+  } catch (e) {
+    res = { ok: false, message: (e as Error).message };
+  } finally {
+    joiningInvite = false;
+    uni.hideLoading();
+  }
   if (!res.ok) {
     uni.showToast({ title: res.message || '房间不存在', icon: 'none' });
-    cancelInvite();
+    if (!store.currentRoom) {
+      // Exit succeeded. A retry should only join the destination.
+      invitation.value = { code, hint, fallbackSnap };
+    } else if (store.currentRoom.id !== from?.id) {
+      cancelInvite();
+    }
     return;
   }
+  invitation.value = undefined;
   if (res.usedFallback && res.message) {
     uni.showToast({ title: res.message, icon: 'none', duration: 2400 });
   }
@@ -1000,22 +1025,28 @@ async function acceptInvite() {
 onLoad((options) => {
   const incomingRoom = options?.roomCode || options?.room || options?.r;
   const current = store.currentRoom;
-  if (current && (incomingRoom || options?.snapshot || (options?.id && options.id !== current.id))) {
-    if (!incomingRoom || normalizeRoomCode(String(incomingRoom)) !== current.roomCode ||
-        (options?.syncMode && options.syncMode !== current.syncMode)) {
-      uni.showToast({ title: '已回到当前房间，换房请先在 管理 中退出', icon: 'none', duration: 3000 });
-    }
+  if (current && !incomingRoom && (options?.snapshot || (options?.id && options.id !== current.id))) {
+    uni.showToast({ title: '已回到当前房间，换房请先在 管理 中退出', icon: 'none', duration: 3000 });
     store.connectLiveSync();
     return;
   }
   if (incomingRoom) {
-    const code = decodeURIComponent(String(incomingRoom));
+    const code = String(incomingRoom).trim().toUpperCase();
     const hint =
       options.syncMode === 'lan' || options.syncMode === 'cloud'
         ? options.syncMode
         : undefined;
     const fallbackSnap = options.snapshot ? String(options.snapshot) : undefined;
-    invitation.value = { code, hint, fallbackSnap };
+    if (current && current.roomCode) {
+      if (code !== normalizeRoomCode(code) || code.length < 4) {
+        uni.showToast({ title: '邀请房间号无效', icon: 'none' });
+        return;
+      }
+      if (code === current.roomCode && (!hint || hint === current.syncMode)) return;
+      invitation.value = { code, hint, fallbackSnap, from: { id: current.id, code: current.roomCode } };
+    } else {
+      invitation.value = { code, hint, fallbackSnap };
+    }
     return;
   }
 
@@ -1054,7 +1085,7 @@ onShow(() => {
   // #ifdef H5
   window.addEventListener('online', recoverNetwork);
   // #endif
-  if (!invitation.value && store.activeSession) {
+  if ((!invitation.value || invitation.value.from) && store.activeSession) {
     store.connectLiveSync();
   }
 });

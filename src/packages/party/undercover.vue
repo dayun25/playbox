@@ -10,7 +10,12 @@
       <text v-else class="bar-note">{{ saved && !room ? '重新连接' : room ? '等待室' : '4～12 人联机' }}</text>
     </view>
     <view v-if="error && (room || saved)" class="warn" role="alert">{{ error }}</view>
-    <ProfileSheet undercover v-if="editing" :invite-code="inviteCode" @saved="finishProfile(true)" @close="finishProfile(false)" />
+    <ProfileSheet undercover v-if="editing" :invite-code="inviteCode" :from-room="room?.code"
+      :disband="self?.host" @saved="finishProfile(true)" @close="finishProfile(false)" />
+    <view v-if="room && code && inGame" class="warn" role="status">
+      收到房间 {{ code }} 的邀请，回到等待室后可换房。
+      <text role="button" tabindex="0" class="link" @tap="code = ''">忽略</text>
+    </view>
     <view v-if="!room && saved" class="ink-box panel reconnect">
       <image class="detective" src="/static/undercover-cat.svg" mode="aspectFit" aria-hidden="true" />
       <view class="title tabular-nums">房间 {{ saved.code }}</view>
@@ -431,11 +436,27 @@ function promptInvite() {
   inviteCode.value = code.value;
   editing.value = true;
 }
-function finishProfile(confirmed: boolean) {
-  const invited = !!inviteCode.value;
+async function finishProfile(confirmed: boolean) {
+  const invited = inviteCode.value;
   editing.value = false;
   inviteCode.value = '';
-  if (confirmed && invited) enter(false);
+  if (!invited) return;
+  if (room.value) {
+    if (!confirmed) {
+      code.value = '';
+      return;
+    }
+    if (!self.value || room.value.phase !== 'waiting') return;
+    // Keep the target outside clearSeat so a successful exit won't ask twice.
+    code.value = '';
+    await send(self.value.host ? 'close' : 'leave');
+    code.value = invited;
+    if (saved.value) {
+      if (room.value?.phase === 'waiting') promptInvite();
+      return;
+    }
+  }
+  if (confirmed) enter(false);
 }
 const error = ref('');
 const pending = ref<Action>();
@@ -795,10 +816,15 @@ async function send(action: Action, target?: string, force = false, name?: strin
       saved.value = { code: result.code, ticket: result.ticket };
       writeStorage(key, saved.value);
     }
-    if (action === 'read' && code.value && code.value !== result.code) {
-      uni.showToast({ title: '已回到当前房间，请先退出或解散再换房', icon: 'none', duration: 3000 });
+    if (code.value && code.value !== result.code && /^\d{6}$/.test(code.value) && action !== 'create' && action !== 'join') {
+      if (result.phase === 'waiting' && !editing.value) promptInvite();
+      if (result.phase !== 'waiting' && inviteCode.value) {
+        editing.value = false;
+        inviteCode.value = '';
+      }
+    } else {
+      code.value = '';
     }
-    code.value = '';
   } catch (e) {
     if (current !== generation) return;
     failures++;

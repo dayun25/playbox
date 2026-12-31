@@ -881,6 +881,15 @@ export const useScoreboardStore = defineStore('scoreboard', {
       return { ok: true, sessionId: room.id, mode: room.syncMode as 'lan' | 'cloud' };
     },
 
+    async switchRoomFromInvite(fromId: string, code: string, hint?: 'lan' | 'cloud', snapshot?: string) {
+      if (this.currentRoom?.id !== fromId) throw new Error('当前房间已变更，请重新打开邀请');
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) throw new Error('请输入正确的房间号');
+      if (this.currentRoom.roomCode !== code || (hint && hint !== this.currentRoom.syncMode)) {
+        await this.exitCurrentRoom();
+      }
+      return this.joinRoomAuto(code, hint, snapshot);
+    },
+
     async joinRoomAuto(
       rawCode: string,
       hintMode?: 'lan' | 'cloud',

@@ -5,7 +5,7 @@
  * 产出文件：src/packages/charades/data/clusters.ts
  *
  * 设计目标：
- * 1. 同场景/同动作/同物种/同IP/近义成语（如 刷牙/挤牙膏/漱口/洗脸/擦毛巾/照镜子/梳头/吹头发）
+ * 1. 同场景/同动作/同物种/同IP/近义成语（如 刷牙/挤牙膏/漱口/洗脸/擦脸/照镜子/梳头/吹头发）
  *    100% 归入同一个 subClusterId（同场硬互斥 + 跨 5 局冷却）。
  * 2. 相关大主题归入同一个 macroClusterId（同场尽量不连出，提升节奏跳跃感）。
  * 3. 每个内置词库保证拥有充足的独立细簇（>= 130 个），确保 5 局冷却零降级。
@@ -37,7 +37,7 @@ const RULES_BY_DECK = {
     {
       sub: 'life_wash_morning',
       macro: 'life_daily',
-      re: /刷牙|牙膏|牙刷|漱口|洗脸|冷水冲脸|擦毛巾|照镜子|照全身镜|梳头|吹头发|刮胡子|剃须|隐形眼镜|剪指甲|指甲劈|掏耳朵|滴眼药水|洗发水|洗头|丸子头|鲨鱼夹|刘海|理发师|头发被风吹糊脸/
+      re: /刷牙|牙膏|牙刷|漱口|洗脸|冷水冲脸|擦脸|照镜子|照全身镜|梳头|吹头发|刮胡子|剃须|隐形眼镜|剪指甲|指甲劈|掏耳朵|滴眼药水|洗发水|洗头|丸子头|鲨鱼夹|刘海|理发师|头发被风吹糊脸/
     },
     // 睡觉起床与床品
     {
@@ -765,7 +765,7 @@ function main() {
 
     // 关键语义样例核验
     if (name === 'life') {
-      const morningSample = ['刷牙', '挤牙膏', '漱口', '洗脸', '擦毛巾', '照镜子', '梳头', '吹头发', '刮胡子'];
+      const morningSample = ['刷牙', '挤牙膏', '漱口', '洗脸', '擦脸', '照镜子', '梳头', '吹头发', '刮胡子'];
       const morningSubs = new Set(morningSample.map((w) => assigned[words.indexOf(w)]?.sub));
       if (morningSubs.size !== 1) {
         throw new Error(`Morning wash cluster mismatch: ${Array.from(morningSubs).join(', ')}`);

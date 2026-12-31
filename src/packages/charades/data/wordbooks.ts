@@ -30,7 +30,7 @@ export const BUILTIN_DECKS: BuiltinDeck[] = [
   {
     id: 'idioms',
     title: '经典成语',
-    subtitle: '强画面感 · 默契比划',
+    subtitle: '四字成语 · 长成语 · 俗语',
     emoji: '📜',
     color: '#FF8787',
     words: idiomWords

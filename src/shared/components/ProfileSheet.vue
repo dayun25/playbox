@@ -6,7 +6,7 @@
         <text id="profile-title" class="wx-sheet-title">{{ heading || '获取微信头像和昵称' }}</text>
         <view role="button" tabindex="0" class="wx-sheet-close" aria-label="关闭名片" @tap="emit('close')">✕</view>
       </view>
-      <text class="wx-sheet-desc"> 计分板和谁是卧底共用本机名片。保存后用于下次入座。 </text>
+      <text class="wx-sheet-desc">{{ inviteDescription || '计分板和谁是卧底共用本机名片。保存后用于下次入座。' }}</text>
 
       <view class="wx-sheet-row">
         <text class="wx-row-label">头像</text>
@@ -35,7 +35,7 @@
         <view role="button" tabindex="0" class="wx-sheet-close" aria-label="关闭名片" @tap="emit('close')">✕</view>
       </view>
       <text class="wx-sheet-desc">
-        {{ inviteCode ? '即将加入房间 ' + inviteCode + '，其他玩家会看到你的昵称和头像。' : '计分板和谁是卧底共用这张名片。轻点头像换图，下次入座时生效。' }}
+        {{ inviteDescription || '计分板和谁是卧底共用这张名片。轻点头像换图，下次入座时生效。' }}
       </text>
 
       <view class="wx-sheet-row">
@@ -69,14 +69,14 @@
           hover-class="ink-btn-hover"
           @tap="emit(starting ? 'skip' : 'close')"
         >
-          {{ !starting ? '取消' : '跳过直接开局' }}
+          {{ fromRoom ? '留在原房' : starting ? '跳过直接开局' : '取消' }}
         </view>
         <view role="button" tabindex="0"
           class="ink-btn ink-btn-primary wx-btn-ok"
           hover-class="ink-btn-hover"
           @tap="onConfirmWechatAuth"
         >
-          {{ inviteCode ? '确认并加入' : starting ? '确认并开局' : '保存名片' }}
+          {{ fromRoom ? (disband ? '解散并加入' : '退出并加入') : inviteCode ? '确认并加入' : starting ? '确认并开局' : '保存名片' }}
         </view>
       </view>
     </view>
@@ -91,8 +91,19 @@ import { triggerVibrate } from '@/shared/utils/audio';
 import { generateRandomWebProfile, nextPresetAvatarUri } from '@/shared/utils/avatars';
 import { processWechatAvatar } from '@/shared/utils/wechatProfile';
 
-const props = defineProps<{ starting?: boolean; inviteCode?: string; welcome?: boolean; undercover?: boolean }>();
-const heading = computed(() => props.inviteCode ? '进房前确认昵称' : props.welcome ? '先取个昵称吧' : '');
+const props = defineProps<{
+  starting?: boolean; inviteCode?: string; welcome?: boolean; undercover?: boolean;
+  fromRoom?: string; disband?: boolean;
+}>();
+const heading = computed(() => props.fromRoom ? '换到房间 ' + props.inviteCode + '？'
+  : props.inviteCode ? '进房前确认昵称' : props.welcome ? '先取个昵称吧' : '');
+const inviteDescription = computed(() => {
+  if (!props.inviteCode) return '';
+  const privacy = '新房间的玩家会看到你的昵称和头像。';
+  if (!props.fromRoom) return '即将加入房间 ' + props.inviteCode + '。' + privacy;
+  if (props.disband) return '你是房主。将先解散房间 ' + props.fromRoom + '，所有玩家都会离开。' + privacy;
+  return '将先退出房间 ' + props.fromRoom + (props.undercover ? '，原座位不保留。' : '，本机保留账本。') + privacy;
+});
 writeStorage('playbox_profile_prompted_v1', true);
 const emit = defineEmits<{ (event: 'close' | 'skip' | 'saved'): void }>();
 const appStore = useAppStore();
